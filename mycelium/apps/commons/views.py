@@ -154,12 +154,16 @@ def commons_apply_view(request, pk):
     if request.method == "POST":
         form = CommonsApplicationForm(request.POST)
         if form.is_valid():
-            CommonsApplication.objects.create(
+            _, created = CommonsApplication.objects.get_or_create(
                 commons=commons,
                 applicant=request.user,
-                note=form.cleaned_data.get("note", ""),
+                status=CommonsApplication.STATUS_PENDING,
+                defaults={"note": form.cleaned_data.get("note", "")},
             )
-            messages.success(request, "Application submitted. A commons owner or admin will review it.")
+            if created:
+                messages.success(request, "Application submitted. A commons owner or admin will review it.")
+            else:
+                messages.info(request, "You already have a pending application to this commons.")
             return redirect("commons_detail", pk=commons.pk)
     else:
         form = CommonsApplicationForm()

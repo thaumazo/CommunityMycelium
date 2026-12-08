@@ -41,12 +41,10 @@ At a time when top-down systems are too slow and brittle to meet the moment, Met
 We are:
 
 - Building community around shared purpose.
-- Mapping the challenges and possibilities in our bioregions.
+- Mapping the challenges and possibilities in our regions.
 - Turning ideas into real-world Moves.
 - Sharing what works as an open-source playbook.
 
-This is not about fighting the old model alone.  
-It’s about designing and practicing the new one — together.
 
 ---
 

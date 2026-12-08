@@ -2,6 +2,7 @@ import os
 from pathlib import Path
 import environ
 import dj_database_url
+from .database import enable_mysql_strict_mode
 
 # Base directory
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -115,6 +116,7 @@ else:
 DATABASES = {
     "default": dj_database_url.config(default=DATABASE_URL),
 }
+enable_mysql_strict_mode(DATABASES["default"])
 
 print("DATABASE_URL loaded:", env("DATABASE_URL", default=None))
 

@@ -2,7 +2,7 @@ from django import forms
 from django.contrib.auth import get_user_model
 from .models import Bioregion
 from apps.users.utils import get_visible_user_queryset
-from apps.commons.utils import get_user_commons_queryset
+from apps.commons.utils import get_selectable_commons_queryset
 
 User = get_user_model()
 
@@ -112,8 +112,7 @@ class BioregionForm(forms.ModelForm):
                 )
             self.fields[field_name].queryset = field_users.distinct().order_by("username")
 
-        visible_commons = get_user_commons_queryset(current_user)
-        if self.instance.pk:
-            visible_commons = visible_commons | self.instance.visible_to_commons.all()
-        self.fields["visible_to_commons"].queryset = visible_commons.distinct().order_by("title")
+        self.fields["visible_to_commons"].queryset = get_selectable_commons_queryset(
+            current_user, self.instance
+        )
 

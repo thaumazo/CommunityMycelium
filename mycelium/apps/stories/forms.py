@@ -1,7 +1,7 @@
 from django import forms
 from .models import Story, StoryMedia, StoryLink
 from apps.locations.models import Location
-from apps.commons.utils import get_user_commons_queryset
+from apps.commons.utils import get_selectable_commons_queryset
 
 
 class StoryForm(forms.ModelForm):
@@ -95,10 +95,9 @@ class StoryForm(forms.ModelForm):
     def __init__(self, *args, current_user=None, **kwargs):
         super().__init__(*args, **kwargs)
 
-        visible_commons = get_user_commons_queryset(current_user)
-        if self.instance.pk:
-            visible_commons = visible_commons | self.instance.visible_to_commons.all()
-        self.fields["visible_to_commons"].queryset = visible_commons.distinct().order_by("title")
+        self.fields["visible_to_commons"].queryset = get_selectable_commons_queryset(
+            current_user, self.instance
+        )
 
         instance = getattr(self, "instance", None)
         if instance and instance.pk:

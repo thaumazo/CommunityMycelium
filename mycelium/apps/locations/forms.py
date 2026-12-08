@@ -1,11 +1,11 @@
 from django import forms
-from .models import Location, LocationCapital
-from apps.capitals.models import Capital
+from .models import Location
+from apps.capitals.location_forms import LocationCapitalsFormMixin
 from apps.bioregions.models import Bioregion
 from apps.bioregions.utils import get_visible_bioregion_queryset
 
 
-class LocationForm(forms.ModelForm):
+class LocationForm(LocationCapitalsFormMixin, forms.ModelForm):
     picture = forms.ImageField(
         required=False,
         label="Location Image",
@@ -24,14 +24,6 @@ class LocationForm(forms.ModelForm):
         initial=False,
         label="View Public",
         help_text="Check if public (unauthenticated) users can view this location.",
-    )
-
-    capitals = forms.ModelMultipleChoiceField(
-        queryset=Capital.objects.all(),
-        widget=forms.CheckboxSelectMultiple(attrs={"class": "w-full"}),
-        required=False,
-        label="Relevant Capitals",
-        help_text="Select capitals that are relevant to this location",
     )
 
     bioregions = forms.ModelMultipleChoiceField(
@@ -72,11 +64,6 @@ class LocationForm(forms.ModelForm):
             )
         self.fields["bioregions"].queryset = visible_bioregions.distinct()
 
-        if self.instance.pk:
-            self.fields["capitals"].initial = [
-                lc.capital.id for lc in self.instance.location_capital_relationships.all()
-            ]
-
     def save(self, commit=True):
         location = super().save(commit=False)
 
@@ -87,9 +74,6 @@ class LocationForm(forms.ModelForm):
             location.save()
             self.save_m2m()
 
-            selected_capitals = self.cleaned_data.get("capitals", [])
-            LocationCapital.objects.filter(location=location).delete()
-            for capital in selected_capitals:
-                LocationCapital.objects.get_or_create(location=location, capital=capital)
+            self.save_capitals(location)
 
         return location

@@ -85,6 +85,14 @@ class CommonsApplication(models.Model):
     applicant = models.ForeignKey(User, on_delete=models.CASCADE, related_name="commons_applications")
     note = models.TextField(blank=True, null=True, help_text="Optional note from the applicant.")
     status = models.CharField(max_length=16, choices=STATUS_CHOICES, default=STATUS_PENDING)
+    pending_applicant_id = models.GeneratedField(
+        expression=models.Case(
+            models.When(status="pending", then=models.F("applicant_id")),
+            default=models.Value(None),
+        ),
+        output_field=models.BigIntegerField(),
+        db_persist=True,
+    )
     decided_by = models.ForeignKey(
         User, on_delete=models.SET_NULL, null=True, blank=True, related_name="commons_applications_decided"
     )
@@ -95,8 +103,7 @@ class CommonsApplication(models.Model):
         ordering = ["-created_at"]
         constraints = [
             models.UniqueConstraint(
-                fields=["commons", "applicant"],
-                condition=models.Q(status="pending"),
+                fields=["commons", "pending_applicant_id"],
                 name="unique_pending_commons_application",
             )
         ]
@@ -124,6 +131,14 @@ class CommonsInvite(models.Model):
     invited_user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="commons_invites")
     invited_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="commons_invites_sent")
     status = models.CharField(max_length=16, choices=STATUS_CHOICES, default=STATUS_PENDING)
+    pending_invited_user_id = models.GeneratedField(
+        expression=models.Case(
+            models.When(status="pending", then=models.F("invited_user_id")),
+            default=models.Value(None),
+        ),
+        output_field=models.BigIntegerField(),
+        db_persist=True,
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     decided_at = models.DateTimeField(null=True, blank=True)
 
@@ -131,8 +146,7 @@ class CommonsInvite(models.Model):
         ordering = ["-created_at"]
         constraints = [
             models.UniqueConstraint(
-                fields=["commons", "invited_user"],
-                condition=models.Q(status="pending"),
+                fields=["commons", "pending_invited_user_id"],
                 name="unique_pending_commons_invite",
             )
         ]

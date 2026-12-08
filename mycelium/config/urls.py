@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
 from django.conf.urls.static import static
+from django.apps import apps
 
 urlpatterns = [
     path("admin/", admin.site.urls),
@@ -29,8 +30,10 @@ urlpatterns = [
     path("stories/", include("apps.stories.urls")),  # Stories system routes
     path("bookmarks/", include("apps.bookmarks.urls")),  # Bookmark routes
     path("pages/", include("apps.pages.urls")),  # Pages app routes
-    path("megachart/", include("apps.megachart.urls")),  # Knowledge graph system
 ]
+
+if apps.is_installed("apps.megachart"):
+    urlpatterns.append(path("megachart/", include("apps.megachart.urls")))
 
 # Serve static and media files in development
 if settings.DEBUG:

@@ -15,8 +15,8 @@ Community Mycelium is an open-source Django platform for place-based communities
 
 ## Prerequisites
 
-- Podman (for containerization)
-- Python 3.x
+- Python 3.10 or newer and Django 5.2 or newer (the local setup uses the `django` Conda environment in WSL)
+- A configured database (the current local setup uses MySQL)
 - Node.js and npm (for frontend assets)
 
 ## Local Development Setup
@@ -36,34 +36,37 @@ Community Mycelium is an open-source Django platform for place-based communities
 
    Edit the `.env` file with your desired configuration.
 
-3. **Create a superuser**
+3. **Activate the environment and prepare a new database**
 
    ```bash
+   conda activate django
+   python mycelium/manage.py migrate
    make createsuperuser
    ```
 
-4. **Create, initialize and start the development environment**
+   Run migrations and create a superuser when setting up a new database. Check
+   the database settings before running commands against an existing database.
+
+4. **Start the development server**
 
    ```bash
-   make scratch
+   make local
    ```
-
-   This will create the necessary Podman pod and database containers, setup groups, seed the database and build/start the application. For more fine-grain control, check the Makefile.
 
 The application should now be running at `http://localhost:8000`
 
 ## Available Make Commands
 
-- `make init` - Initialize the development environment
-- `make up` - Start the application
-- `make stop` - Stop all containers
-- `make clean` - Remove all containers and volumes
-- `make migrate` - Run database migrations
+- `make local` - Start the Django development server
+- `make test` - Run the isolated baseline tests
+- `make migrate` - Generate and run database migrations
 - `make createsuperuser` - Create a new superuser
 - `make shell` - Open a Django shell
 - `make collectstatic` - Collect static files
-- `make seed-all` - Seed the database with sample data
-- `make scratch` - Build the project from scratch (removes all data)
+- `make setup-groups` - Set up several application roles
+
+Review the Makefile before using `clean`, `scratch`, or the seeding targets;
+they do not start a development server.
 
 ## Project Structure
 
@@ -82,8 +85,86 @@ mycelium/
 
 ## Development
 
-- The project uses Podman for containerization
-- PostgreSQL is used as the database
+### Capability refactoring
+
+A Capability is a composable unit of application behavior; a Seedpack is a
+collection of Capabilities and data. A Capability may contain multiple Django
+apps and should own its feature templates, routes, models, and migrations, while
+declaring its required dependencies and optional integrations. Shared platform
+services remain separate.
+
+The initial, deliberately partial catalog is in
+`mycelium/apps/core/capability_catalog.py`; Capitals provides its metadata in
+`mycelium/apps/capitals/capability.py`. Each entry declares a stable ID, owned
+Django apps, required Capability IDs, required platform apps, and informational
+integration IDs. `requires` describes hard dependencies; `integrates_with` does
+not add dependencies or enable integrations. Integration IDs can refer to
+Capabilities not yet catalogued, and do not imply those integrations are
+already optional in the current implementation.
+
+Run `python mycelium/manage.py check_capabilities` to resolve the catalogued
+requirements and check their Django apps are installed; pass Capability IDs to
+check a subset. The command detects missing requirements, cycles, duplicate
+IDs/app ownership, and missing declared apps. It does not inspect all imports
+or model relationships, activate apps, check deployment readiness, or guarantee
+that an app can be disabled. Uncatalogued Capabilities and their dependencies
+are not checked. This is not an installer.
+
+Capitals is the first template-ownership slice: its templates live with the
+Capitals app, under `apps/capitals/templates/capitals/`, and retain their
+existing template names. Project-wide templates still take precedence, so
+deployments may override those names. Capitals remains required by current
+Projects and Locations models and is referenced by other shared application
+code; it cannot yet be safely uninstalled independently.
+The Capitals-specific fields and relationship saving for Location and Move
+forms live in the Capitals app. Their join models, views, and templates still
+depend on Capitals. No database or activation changes have been made for these
+integrations.
+
+### Automated baseline tests
+
+In WSL, activate the same `django` Conda environment used for `make local`,
+then run from the repository root:
+
+```bash
+conda activate django
+make test
+```
+
+The suite uses an in-memory SQLite database, not the database configured in
+`mycelium/.env`. It tests the non-Megachart application; Megachart is excluded
+because its source is not tracked in this repository. Local app migrations are
+disabled for these tests because some contain MySQL-specific SQL. Consequently,
+this suite does not verify migrations or MySQL-specific behavior. GitHub Actions
+runs the same SQLite baseline on pushes and pull requests.
+
+To run the same tests and migrations on MySQL, first create a **disposable**
+database on the server in `LOCAL_DATABASE_URL`. It must have a different name
+from the application database, end in `_test`, and grant the configured account
+permission to create and alter tables. Then, in the `django` Conda environment:
+
+```bash
+MYCELIUM_TEST_DB_NAME=fraserlo_metachrysalis_test make test-mysql
+```
+
+The test runner reuses and retains that database, but runs migrations and
+modifies its contents; never use a database containing data you need to keep.
+It does not test Megachart. Do not put database credentials in the command.
+
+MySQL/MariaDB application and test connections enable strict SQL mode for the
+session while preserving other configured modes; the server-wide configuration
+is unchanged. Invalid writes that were previously coerced may now fail. A
+database URL containing `init_command` is rejected rather than overwritten.
+Restart the application to apply the setting to existing connections.
+
+The Commons uniqueness migration requires Django 5.2 or newer. Before applying
+it to an existing database, back up the database and stop writes during the
+migration. It refuses to proceed if duplicate pending applications or invites
+exist; resolve those records deliberately and retry. The migration does not
+delete historical records. MySQL/MariaDB schema changes may not be transactional,
+so investigate a failed migration before retrying.
+
+- Local development uses Django's development server and the configured database
 - Django REST Framework for API endpoints
 - Tailwind CSS for styling
 - JWT authentication for API security

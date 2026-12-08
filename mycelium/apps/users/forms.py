@@ -388,11 +388,10 @@ class UserForm(forms.ModelForm):
             self.fields.pop("invited_by", None)
             self.fields.pop("invite_role", None)
 
-        from apps.commons.utils import get_user_commons_queryset
-        visible_commons = get_user_commons_queryset(self.current_user)
-        if self.instance.pk:
-            visible_commons = visible_commons | self.instance.visible_to_commons.all()
-        self.fields["visible_to_commons"].queryset = visible_commons.distinct().order_by("title")
+        from apps.commons.utils import get_selectable_commons_queryset
+        self.fields["visible_to_commons"].queryset = get_selectable_commons_queryset(
+            self.current_user, self.instance
+        )
 
     def clean(self):
         cleaned = super().clean()

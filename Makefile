@@ -57,4 +57,10 @@ scratch: migrate setup-groups seed-all
 local:
 	python mycelium/manage.py runserver
 
-.PHONY: clean migrate createsuperuser shell collectstatic setup-groups seed-users seed-meetings seed-tasks seed-all scratch local
+test:
+	python mycelium/manage.py test tests --settings=config.test_settings
+
+test-mysql:
+	python mycelium/manage.py test tests --settings=config.mysql_test_settings
+
+.PHONY: clean migrate createsuperuser shell collectstatic setup-groups seed-users seed-meetings seed-tasks seed-all scratch local test test-mysql

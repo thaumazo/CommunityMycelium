@@ -23,3 +23,11 @@ def get_user_commons_queryset(user):
     return Commons.objects.filter(
         Q(owners=user) | Q(admins=user) | Q(members=user)
     ).distinct()
+
+
+def get_selectable_commons_queryset(user, instance=None):
+    """Include the user's commons and any already shared with the instance."""
+    commons = get_user_commons_queryset(user)
+    if instance is not None and instance.pk:
+        commons = commons.distinct() | instance.visible_to_commons.distinct()
+    return commons.distinct().order_by("title")
