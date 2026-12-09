@@ -4,6 +4,7 @@ from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
 from apps.acl.utils import get_permitted_objects, get_permitted_object, is_permitted
 from .models import Location, LocationCapital
+from apps.core.activation import is_capitals_active
 from .forms import LocationForm
 from .geocoding import GeocodingError, geocode_address
 from django.core.exceptions import PermissionDenied
@@ -32,7 +33,10 @@ def location_list_view(request):
 
 def location_detail_view(request, pk):
     location = get_permitted_object(request.user, "view", Location, pk)
-    location_capitals = LocationCapital.objects.filter(location=location).select_related("capital")
+    location_capitals = (
+        LocationCapital.objects.filter(location=location).select_related("capital")
+        if is_capitals_active() else LocationCapital.objects.none()
+    )
 
     return render(request, "locations/location_detail.html", {
         "location": location,

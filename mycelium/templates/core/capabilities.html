@@ -1,0 +1,126 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Capabilities | Metachrysalis{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/capabilities.css' %}">{% endblock %}
+
+{% block content %}
+<main class="capability-page">
+  <header class="capability-header">
+    <div>
+      <p class="capability-eyebrow">Platform administration</p>
+      <h1>Capabilities</h1>
+      <p class="capability-intro">Explore the building blocks of your community and how they connect.</p>
+    </div>
+    <span class="capability-readonly"><span aria-hidden="true"></span> Partial catalog</span>
+  </header>
+
+  {% include '_components/messages.html' %}
+  <div class="capability-notice">
+    <span class="capability-notice-icon" aria-hidden="true">i</span>
+    <div>
+      <strong>A work in progress</strong>
+      <p>Capitals can be activated or deactivated by a superuser. Deactivation retains its data and connections. Download, version, and update status are not yet tracked; other Capabilities are not managed here yet.</p>
+    </div>
+  </div>
+
+  <div class="capability-section-heading">
+    <div>
+      <h2>Catalog</h2>
+      <p>Capabilities currently described in this catalog</p>
+    </div>
+    <span class="capability-count">{{ capabilities|length }} catalogued</span>
+  </div>
+
+  {% for entry in capabilities %}
+  <article class="capability-card">
+    <header class="capability-card-header">
+      <div class="capability-identity">
+        <span class="capability-icon" aria-hidden="true">{% include '_icons/puzzle-piece.html' %}</span>
+        <div>
+          <p class="capability-eyebrow">Capability</p>
+          <h3>{{ entry.capability.id|capfirst }}</h3>
+        </div>
+      </div>
+      <div class="capability-controls">
+        {% if entry.capability.id == 'capitals' %}
+          <span class="capability-readonly">{% if entry.active %}Active{% else %}Inactive{% endif %}</span>
+          {% if request.user.is_superuser %}
+            <form method="post" action="{% url 'core:capability_activation' entry.capability.id %}"{% if entry.active %} onsubmit="return confirm('Deactivate Capitals? Its data and connections will be retained, but Capitals features will be unavailable until reactivated.');"{% endif %}>
+              {% csrf_token %}
+              <button class="capability-action" type="submit" name="action" value="{% if entry.active %}deactivate{% else %}activate{% endif %}">{% if entry.active %}Deactivate{% else %}Activate{% endif %}</button>
+            </form>
+          {% endif %}
+        {% else %}
+          <span class="capability-count">Activation not managed</span>
+        {% endif %}
+      </div>
+    </header>
+
+    <div class="capability-card-body">
+      <section class="capability-connections" aria-labelledby="integrations-{{ forloop.counter }}">
+        <div class="capability-subheading">
+          <div>
+            <h4 id="integrations-{{ forloop.counter }}">Connections</h4>
+            <p>How this Capability relates to others</p>
+          </div>
+        </div>
+        <div class="capability-integration-list">
+          {% for integration in entry.integrations %}
+          <div class="capability-integration">
+            <div class="capability-integration-top">
+              <strong>{{ integration.details.target|capfirst }}</strong>
+              {% if not integration.catalogued %}<span class="capability-tag">not yet catalogued</span>{% endif %}
+            </div>
+            <p>{{ integration.details.description }}</p>
+            <p class="capability-coupling">{{ integration.details.current_state }}</p>
+          </div>
+          {% empty %}
+          <p class="capability-empty">No integrations declared.</p>
+          {% endfor %}
+        </div>
+        <div class="capability-reverse">
+          <h5>Integrations declared by other catalogued Capabilities</h5>
+          {% for integration in entry.integrated_by %}
+          <div class="capability-reverse-item">
+            <strong>{{ integration.source|capfirst }}</strong>
+            <p>{{ integration.details.description }}</p>
+            <p class="capability-coupling">{{ integration.details.current_state }}</p>
+          </div>
+          {% empty %}
+          <p class="capability-empty">None declared in this partial catalog.</p>
+          {% endfor %}
+        </div>
+      </section>
+
+      <aside class="capability-details" aria-label="Requirements for {{ entry.capability.id }}">
+        <h4>Requirements</h4>
+        <div class="capability-detail-group">
+          <h5>Owned Django apps</h5>
+          {% for app in entry.apps %}
+          <p class="capability-app {% if not app.installed %}capability-app-missing{% endif %}">{{ app.name }}: {% if app.installed %}installed{% else %}not installed{% endif %}</p>
+          {% empty %}<p class="capability-empty">None declared</p>{% endfor %}
+        </div>
+        <div class="capability-detail-group">
+          <h5>Required platform apps</h5>
+          {% for app in entry.platform_apps %}
+          <p class="capability-app {% if not app.installed %}capability-app-missing{% endif %}">{{ app.name }}: {% if app.installed %}installed{% else %}not installed{% endif %}</p>
+          {% empty %}<p class="capability-empty">None declared</p>{% endfor %}
+        </div>
+        <div class="capability-detail-group">
+          <h5>Required Capabilities</h5>
+          {% for id in entry.capability.requires %}<p>{{ id }}</p>{% empty %}<p class="capability-empty">None declared</p>{% endfor %}
+        </div>
+        <div class="capability-detail-group">
+          <h5>Required by catalogued Capabilities</h5>
+          {% for id in entry.required_by %}<p>{{ id }}</p>{% empty %}<p class="capability-empty">None declared in this partial catalog</p>{% endfor %}
+        </div>
+      </aside>
+    </div>
+  </article>
+  {% empty %}
+  <div class="capability-card capability-empty-catalog">No Capabilities are catalogued.</div>
+  {% endfor %}
+  <p class="capability-footnote">Installed Django apps do not indicate whether a Capability is active. Uncatalogued Capabilities may have additional dependencies.</p>
+</main>
+{% endblock %}

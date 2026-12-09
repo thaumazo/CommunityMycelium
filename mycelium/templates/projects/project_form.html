@@ -33,8 +33,10 @@
                     <li class="tab" data-tab="people">People</li>
                     <li class="tab" data-tab="connections">Connections</li>
                     <li class="tab" data-tab="visibility">Visibility</li>
+                    {% if capitals_active %}
                     <li class="tab" data-tab="capitals-in">Capitals In</li>
                     <li class="tab" data-tab="capitals-out">Capitals Out</li>
+                    {% endif %}
                   </ul>
                 </div>
 
@@ -308,6 +310,7 @@
                   {% include '_components/visible_to_commons_field.html' %}
                 </div>
 
+                {% if capitals_active %}
                 <!-- Capitals In Tab -->
                 <div class="tab-content hidden" id="capitals-in">
                   <div class="space-y-4">
@@ -375,6 +378,7 @@
                     </div>
                   </div>
                 </div>
+                {% endif %}
               </div>
 
               <div class="flex justify-end space-x-3">

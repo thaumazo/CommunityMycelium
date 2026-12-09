@@ -55,7 +55,7 @@
                     <div class="mt-2 flex items-center gap-2 text-xs text-gray-500">
                       <span>{{ story.media.count }} media</span>
                       <span>•</span>
-                      <span>{{ story.attachments.count }} attachment{{ story.attachments.count|pluralize }}</span>
+                      <span>{{ story.visible_attachments|length }} attachment{{ story.visible_attachments|length|pluralize }}</span>
                     </div>
                   </div>
                   {% can request.user 'change' story as check %}

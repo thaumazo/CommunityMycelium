@@ -97,6 +97,7 @@ TEMPLATES = [
                 "config.context_processors.site_settings",
                 "apps.users.context_processors.registration_mode",
                 "apps.acl.context_processors.view_simulation_context",
+                "apps.core.activation.capability_context",
             ],
         },
     },

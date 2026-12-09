@@ -97,8 +97,9 @@ The initial, deliberately partial catalog is in
 `mycelium/apps/core/capability_catalog.py`; Capitals provides its metadata in
 `mycelium/apps/capitals/capability.py`. Each entry declares a stable ID, owned
 Django apps, required Capability IDs, required platform apps, and informational
-integration IDs. `requires` describes hard dependencies; `integrates_with` does
-not add dependencies or enable integrations. Integration IDs can refer to
+integrations with descriptions and current coupling notes. `requires` describes
+hard dependencies; `integrates_with` does not add dependencies or enable
+integrations. Integration IDs can refer to
 Capabilities not yet catalogued, and do not imply those integrations are
 already optional in the current implementation.
 
@@ -110,6 +111,24 @@ or model relationships, activate apps, check deployment readiness, or guarantee
 that an app can be disabled. Uncatalogued Capabilities and their dependencies
 are not checked. This is not an installer.
 
+Staff can view the partial catalog at `/core/capabilities/` or via the mobile
+navigation menu. Superusers can activate or deactivate Capitals there; it is
+active by default for existing installations. Deactivation hides its pages,
+Location and Move fields, Story connections, and favourites without deleting
+their data, and reactivation restores them. Stories themselves remain
+available. This is a feature switch, not a security or data-access boundary.
+The catalog also shows declared requirements, integrations, reverse
+relationships among catalogued Capabilities, and installed Django apps.
+Downloads, versions, updates, and activation of other Capabilities are not
+managed yet. Installed Django apps do not establish Capability activation.
+
+Before deploying this change, back up the application database and apply the
+new core migration (`python mycelium/manage.py migrate core 0001_capability_state`)
+in the application's configured environment. The application cannot render
+pages using the new code until that migration has been applied. This targeted
+command does not apply the separate pending Commons migration; follow its
+backup and duplicate-check instructions before applying that migration.
+
 Capitals is the first template-ownership slice: its templates live with the
 Capitals app, under `apps/capitals/templates/capitals/`, and retain their
 existing template names. Project-wide templates still take precedence, so
@@ -117,9 +136,9 @@ deployments may override those names. Capitals remains required by current
 Projects and Locations models and is referenced by other shared application
 code; it cannot yet be safely uninstalled independently.
 The Capitals-specific fields and relationship saving for Location and Move
-forms live in the Capitals app. Their join models, views, and templates still
-depend on Capitals. No database or activation changes have been made for these
-integrations.
+forms live in the Capitals app. Their join models and historical migrations
+still depend on Capitals, so deactivation does not uninstall its Django app or
+remove its tables. Independently removing the app remains future work.
 
 ### Automated baseline tests
 

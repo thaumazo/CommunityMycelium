@@ -166,11 +166,11 @@
           {% endif %}
 
           <!-- Attachments -->
-          {% if story.attachments.all %}
+          {% if story.visible_attachments %}
             <div class="mb-6">
               <h2 class="text-lg font-semibold text-gray-900 mb-4">Connected To</h2>
               <div class="space-y-2">
-                {% for attachment in story.attachments.all %}
+                {% for attachment in story.visible_attachments %}
                   <div class="flex items-center p-3 bg-gray-50 rounded-lg">
                     <span class="text-sm text-gray-700">
                       {{ attachment.content_type.model|title }}: {{ attachment.content_object }}

@@ -31,7 +31,7 @@
                     <li class="tab active" data-tab="details">Details</li>
                     <li class="tab" data-tab="visibility">Visibility</li>
                     <li class="tab" data-tab="bioregions">Bioregions</li>
-                    <li class="tab" data-tab="capitals">Capitals</li>
+                    {% if capitals_active %}<li class="tab" data-tab="capitals">Capitals</li>{% endif %}
                   </ul>
                 </div>
 
@@ -174,6 +174,7 @@
                   </div>
                 </div>
 
+                {% if capitals_active %}
                 <!-- Capitals Tab -->
                 <div class="tab-content hidden" id="capitals">
                   <div class="space-y-4">
@@ -207,6 +208,7 @@
                     </div>
                   </div>
                 </div>
+                {% endif %}
               </div>
 
               <div class="flex justify-end space-x-3 mt-6">

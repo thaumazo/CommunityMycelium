@@ -11,6 +11,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
 from apps.acl.utils import get_permitted_objects, get_permitted_object, is_permitted
 from apps.bookmarks.models import Bookmark
+from apps.core.activation import capitals_required, is_capitals_active
 from .models import MoveStep, Project, ProjectCapitalIn, ProjectCapitalOut
 from .forms import MoveStepForm, ProjectForm
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -303,8 +304,12 @@ def project_detail_view(request, pk):
         project_location_count = len(project_locations)
     
     # Get through model instances for capitals
-    project_capitals_in = ProjectCapitalIn.objects.filter(project=project).select_related('capital')
-    project_capitals_out = ProjectCapitalOut.objects.filter(project=project).select_related('capital')
+    if is_capitals_active():
+        project_capitals_in = ProjectCapitalIn.objects.filter(project=project).select_related('capital')
+        project_capitals_out = ProjectCapitalOut.objects.filter(project=project).select_related('capital')
+    else:
+        project_capitals_in = ProjectCapitalIn.objects.none()
+        project_capitals_out = ProjectCapitalOut.objects.none()
     
     # Get stories attached to project capital relationships
     story_attachments = {}
@@ -422,7 +427,7 @@ def project_detail_view(request, pk):
         "can_submit_community_notes": can_submit_community_notes,
         "show_promoted_only": show_promoted_only,
         "active_tab": active_tab,
-        "story_import_schema": json.dumps(_project_story_import_schema_for(project), indent=2),
+        "story_import_schema": json.dumps(_project_story_import_schema_for(project), indent=2) if is_capitals_active() else "",
     })
 
 
@@ -473,6 +478,7 @@ def move_step_review_view(request, pk, step_pk):
 
 
 @login_required
+@capitals_required
 def project_community_note_decision_view(request, pk, story_pk):
     from apps.stories.models import Story
 
@@ -515,6 +521,7 @@ def project_community_note_decision_view(request, pk, story_pk):
 
 
 @login_required
+@capitals_required
 def project_story_import_view(request, pk):
     from django.contrib.contenttypes.models import ContentType
     from apps.capitals.models import Capital
@@ -714,6 +721,7 @@ def project_story_import_view(request, pk):
 
 
 @login_required
+@capitals_required
 def project_story_visibility_update_view(request, pk, story_pk):
     project = get_permitted_object(request.user, "change", Project, pk)
     if request.method != "POST":
@@ -740,6 +748,7 @@ def project_story_visibility_update_view(request, pk, story_pk):
 
 
 @login_required
+@capitals_required
 def project_story_visibility_bulk_update_view(request, pk):
     project = get_permitted_object(request.user, "change", Project, pk)
     if request.method != "POST":

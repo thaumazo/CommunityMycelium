@@ -1,0 +1,184 @@
+.capability-page {
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 3rem 2rem 4rem;
+  color: #263238;
+}
+
+.capability-header,
+.capability-section-heading,
+.capability-card-header,
+.capability-identity,
+.capability-integration-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.capability-header { align-items: flex-end; }
+.capability-eyebrow {
+  color: #526d65;
+  font-size: .72rem;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+.capability-header h1 {
+  margin: .45rem 0 0;
+  font-size: 2rem;
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -.025em;
+}
+.capability-intro { margin-top: .6rem; color: #59676d; font-size: .95rem; }
+.capability-readonly,
+.capability-count,
+.capability-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  border-radius: 999px;
+  padding: .35rem .7rem;
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.capability-readonly { color: #355a4e; background: #e4efe8; white-space: nowrap; }
+.capability-readonly span { width: .45rem; height: .45rem; border-radius: 50%; background: #51856d; }
+.capability-notice {
+  display: flex;
+  gap: .9rem;
+  align-items: flex-start;
+  margin-top: 2rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid #d5e5dd;
+  border-radius: .75rem;
+  background: #f0f7f3;
+  color: #355a4e;
+  font-size: .85rem;
+  line-height: 1.55;
+}
+.capability-notice-icon {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  flex: 0 0 1.35rem;
+  height: 1.35rem;
+  border: 1px solid #779b89;
+  border-radius: 50%;
+  font-size: .75rem;
+  font-weight: 700;
+}
+.capability-notice strong { font-weight: 700; }
+.capability-notice p { margin-top: .15rem; }
+.capability-section-heading { margin: 2.4rem 0 1rem; align-items: flex-end; }
+.capability-section-heading h2 { font-size: 1.2rem; font-weight: 700; }
+.capability-section-heading p,
+.capability-subheading p { color: #6a777c; font-size: .83rem; margin-top: .2rem; }
+.capability-count { background: #eeeae2; color: #63706f; white-space: nowrap; }
+.capability-card {
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid #e6e5df;
+  border-radius: 1rem;
+  box-shadow: 0 8px 26px rgba(37, 51, 46, .06);
+}
+.capability-card + .capability-card { margin-top: 1.25rem; }
+.capability-card-header { padding: 1.5rem 1.75rem; border-bottom: 1px solid #ebedea; }
+.capability-controls { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+.capability-action {
+  padding: .5rem .85rem;
+  border: 1px solid #658578;
+  border-radius: .5rem;
+  color: #355a4e;
+  background: #fff;
+  font-size: .8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.capability-action:hover { background: #e4efe8; }
+.capability-action:focus-visible { outline: 2px solid #355a4e; outline-offset: 2px; }
+.capability-identity { justify-content: flex-start; }
+.capability-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: .8rem;
+  background: #e7f0e9;
+  color: #476e5b;
+}
+.capability-icon svg { width: 1.5rem; height: 1.5rem; }
+.capability-card-header h3 { margin-top: .2rem; font-size: 1.25rem; font-weight: 700; }
+.capability-card-body { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; }
+.capability-connections { min-width: 0; padding: 1.6rem 1.75rem 1.75rem; }
+.capability-subheading h4, .capability-details > h4 { font-size: 1rem; font-weight: 700; }
+.capability-integration-list { display: grid; gap: .75rem; margin-top: 1rem; }
+.capability-integration {
+  padding: 1rem 1.1rem;
+  border: 1px solid #e7ece8;
+  border-radius: .7rem;
+  background: #fbfcfb;
+}
+.capability-integration-top { align-items: flex-start; }
+.capability-integration-top strong { font-size: .9rem; }
+.capability-tag { background: #edf0ed; color: #5b6b64; }
+.capability-integration p,
+.capability-reverse-item p { margin-top: .45rem; font-size: .85rem; line-height: 1.5; color: #526168; }
+.capability-integration .capability-coupling,
+.capability-reverse-item .capability-coupling { color: #775f3d; font-size: .77rem; }
+.capability-reverse { margin-top: 1.5rem; }
+.capability-reverse h5,
+.capability-detail-group h5 { color: #526168; font-size: .75rem; font-weight: 700; line-height: 1.4; }
+.capability-reverse-item { margin-top: .65rem; font-size: .85rem; }
+.capability-details { padding: 1.6rem 1.5rem; border-left: 1px solid #ebedea; background: #fafbf9; }
+.capability-detail-group { margin-top: 1.25rem; }
+.capability-detail-group p { margin-top: .45rem; font-size: .8rem; line-height: 1.4; overflow-wrap: anywhere; }
+.capability-app { color: #3e6c53; }
+.capability-app-missing { color: #9c493e; }
+.capability-empty, .capability-detail-group .capability-empty { margin-top: .45rem; color: #788487; font-size: .8rem; line-height: 1.5; }
+.capability-empty-catalog { padding: 1.5rem; color: #6a777c; }
+.capability-footnote { margin-top: 1rem; color: #788487; font-size: .77rem; line-height: 1.5; }
+
+.theme-dark .capability-page { color: #edf2ef; }
+.theme-dark .capability-eyebrow { color: #a7c7b5; }
+.theme-dark .capability-intro,
+.theme-dark .capability-section-heading p,
+.theme-dark .capability-subheading p,
+.theme-dark .capability-footnote,
+.theme-dark .capability-empty,
+.theme-dark .capability-detail-group .capability-empty { color: #b7c5c0; }
+.theme-dark .capability-card { background: #253139; border-color: #465862; }
+.theme-dark .capability-card-header { border-color: #465862; }
+.theme-dark .capability-details { background: #202b30; border-color: #465862; }
+.theme-dark .capability-integration { background: #2b3940; border-color: #465862; }
+.theme-dark .capability-integration p,
+.theme-dark .capability-reverse-item p,
+.theme-dark .capability-reverse h5,
+.theme-dark .capability-detail-group h5 { color: #c2cbd0; }
+.theme-dark .capability-integration .capability-coupling,
+.theme-dark .capability-reverse-item .capability-coupling { color: #e8c99a; }
+.theme-dark .capability-notice { background: #233d33; border-color: #456b59; color: #d3e7d9; }
+.theme-dark .capability-icon,
+.theme-dark .capability-readonly { background: #304c3e; color: #d3e7d9; }
+.theme-dark .capability-count,
+.theme-dark .capability-tag { background: #394b49; color: #d5e2dc; }
+.theme-dark .capability-app { color: #b4e1bf; }
+.theme-dark .capability-app-missing { color: #ffbab0; }
+.theme-dark .capability-action { background: #253139; border-color: #9abca9; color: #d3e7d9; }
+.theme-dark .capability-action:hover { background: #304c3e; }
+
+@media (max-width: 800px) {
+  .capability-page { padding: 2rem 1.25rem 3rem; }
+  .capability-card-body { grid-template-columns: 1fr; }
+  .capability-details { border-left: 0; border-top: 1px solid #ebedea; }
+  .theme-dark .capability-details { border-color: #465862; }
+}
+@media (max-width: 480px) {
+  .capability-header, .capability-card-header { align-items: flex-start; flex-direction: column; }
+  .capability-header h1 { font-size: 1.75rem; }
+  .capability-card-header, .capability-connections, .capability-details { padding: 1.25rem; }
+  .capability-integration-top { flex-wrap: wrap; }
+}

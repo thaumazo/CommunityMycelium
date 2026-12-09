@@ -3,12 +3,19 @@ from typing import Callable, Iterable
 
 
 @dataclass(frozen=True)
+class CapabilityIntegration:
+    target: str
+    description: str
+    current_state: str
+
+
+@dataclass(frozen=True)
 class Capability:
     id: str
     apps: tuple[str, ...]
     requires: tuple[str, ...] = ()
     platform_apps: tuple[str, ...] = ()
-    integrates_with: tuple[str, ...] = ()
+    integrates_with: tuple[CapabilityIntegration, ...] = ()
 
 
 class CapabilityError(ValueError):

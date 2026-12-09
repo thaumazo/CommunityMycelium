@@ -34,7 +34,7 @@
                   <li class="tab {% if active_tab == 'details' or not active_tab %}active{% endif %}" data-tab="details">Details</li>
                   <li class="tab {% if active_tab == 'steps' %}active{% endif %}" data-tab="steps">Steps <span class="ml-1 inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-xs">{{ move_steps|length }}</span></li>
                   <li class="tab {% if active_tab == 'stories' %}active{% endif %}" data-tab="stories">Stories <span class="ml-1 inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-xs">{{ project_story_count }}</span></li>
-                  {% if is_project_admin_or_owner %}
+                  {% if is_project_admin_or_owner and capitals_active %}
                     <li class="tab {% if active_tab == 'community-notes' %}active{% endif %}" data-tab="community-notes">Community Notes</li>
                   {% endif %}
                   <li class="tab {% if active_tab == 'locations' %}active{% endif %}" data-tab="locations">Locations <span class="ml-1 inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-xs">{{ project_location_count }}</span></li>
@@ -123,7 +123,7 @@
                 </dl>
 
                 {% can request.user 'change' project as can_manage_story_visibility_all %}
-                {% if can_manage_story_visibility_all %}
+                {% if can_manage_story_visibility_all and capitals_active %}
                   {% url 'move_story_visibility_bulk_update' project.pk as project_story_visibility_bulk_url_all %}
                   {% if project_story_visibility_bulk_url_all %}
                     <div class="mt-6 mb-4 p-3 rounded-lg border border-gray-200 bg-gray-50">
@@ -419,7 +419,7 @@
 
               {% can request.user 'change' project as can_import_stories %}
               {% url 'move_story_import' project.pk as project_story_import_url %}
-              {% if can_import_stories and project_story_import_url %}
+              {% if can_import_stories and project_story_import_url and capitals_active %}
                 <div class="mt-8 border border-gray-200 rounded-lg p-4 bg-gray-50">
                   <h2 class="text-lg font-semibold text-gray-900">Import Stories from JSON</h2>
                   <p class="text-sm text-gray-600 mt-1">
@@ -556,7 +556,7 @@
                 {% endif %}
               </div>
 
-            {% if is_project_admin_or_owner %}
+            {% if is_project_admin_or_owner and capitals_active %}
               <div class="tab-content {% if active_tab != 'community-notes' %}hidden{% endif %}" id="community-notes">
                 <div class="space-y-6">
                   <div>

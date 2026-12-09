@@ -1,6 +1,7 @@
 from django import forms
 
 from apps.capitals.models import Capital
+from apps.core.activation import is_capitals_active
 from apps.projects.models import ProjectCapitalIn, ProjectCapitalOut
 
 
@@ -23,6 +24,10 @@ class ProjectCapitalsFormMixin(forms.Form):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if not is_capitals_active():
+            self.fields.pop("capitals_in")
+            self.fields.pop("capitals_out")
+            return
         if self.instance.pk:
             self.fields["capitals_in"].initial = [
                 pc.capital.id for pc in self.instance.project_capital_in_relationships.all()
@@ -32,6 +37,8 @@ class ProjectCapitalsFormMixin(forms.Form):
             ]
 
     def save_capitals(self, project):
+        if "capitals_in" not in self.fields or not is_capitals_active():
+            return
         for field_name, model in (
             ("capitals_in", ProjectCapitalIn),
             ("capitals_out", ProjectCapitalOut),
