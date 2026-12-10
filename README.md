@@ -137,6 +137,11 @@ rejected while inactive. Bioregion Challenge imports must omit `facet_title`
 while inactive; existing Facet links are preserved. Orientation can be completed
 without Facets, and the Reflect starter Move uses an experience-based Story
 instead. Existing selections, progress, and attachments are retained.
+Stories can also connect to a person's individual Social Role, Metacrisis Facet,
+or Pitfall from their character page or the Story connection chooser. These
+connections require permission to view and change that relationship; their
+details are shown only to viewers allowed to see it. Editing a Story preserves
+connections the editor cannot manage, as well as inactive Facet connections.
 The catalog also shows declared requirements, integrations, reverse
 relationships among catalogued Capabilities, and installed Django apps.
 Downloads, versions, updates, and activation of other Capabilities are not

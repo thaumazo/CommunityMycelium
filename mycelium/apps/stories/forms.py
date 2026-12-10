@@ -1,5 +1,5 @@
 from django import forms
-from .models import Story, StoryMedia, StoryLink
+from .models import Story, StoryAttachment, StoryMedia, StoryLink, can_manage_character_attachment
 from apps.locations.models import Location
 from apps.commons.utils import get_selectable_commons_queryset
 from apps.core.activation import inactive_targets
@@ -108,6 +108,10 @@ class StoryForm(LocationFieldsMixin, forms.ModelForm):
             for attachment in instance.attachments.all():
                 if (attachment.content_type.app_label, attachment.content_type.model) in hidden_targets:
                     continue
+                if (attachment.content_type.app_label, attachment.content_type.model) in StoryAttachment.CHARACTER_TARGETS:
+                    target = attachment.content_object
+                    if target is None or not can_manage_character_attachment(current_user, target):
+                        continue
                 attachment_lines.append(
                     f"{attachment.content_type.app_label}.{attachment.content_type.model}:{attachment.object_id}"
                 )

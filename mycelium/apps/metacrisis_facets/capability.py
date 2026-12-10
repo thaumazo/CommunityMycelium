@@ -13,7 +13,7 @@ CAPABILITY = Capability(
         ),
         CapabilityIntegration(
             target="stories",
-            description="Stories can reference Facets; existing character relationship attachments are preserved.",
+            description="Stories can reference Facets and a person's individual Facet relationship.",
             current_state="Existing attachments are retained when inactive.",
         ),
     ),

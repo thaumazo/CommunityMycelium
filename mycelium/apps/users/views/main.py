@@ -448,15 +448,8 @@ def user_character_view(request, pk):
         visible = []
         for attachment in attachments:
             story = attachment.story
-            if request.user.is_authenticated:
-                if (story.created_by == request.user or 
-                    story.view_members or 
-                    story.view_public or 
-                    request.user.is_superuser):
-                    visible.append(attachment)
-            else:
-                if story.view_public:
-                    visible.append(attachment)
+            if is_permitted(request.user, "view", story):
+                visible.append(attachment)
         return visible
     
     # Get stories for social roles (attached to UserSocialrole instances)

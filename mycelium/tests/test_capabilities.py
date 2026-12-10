@@ -920,10 +920,9 @@ class MetacrisisFacetsActivationTests(TestCase):
         attachments = [StoryAttachment.objects.create(
             story=story, content_type=ContentType.objects.get_for_model(self.facet), object_id=self.facet.pk
         )]
-        # Legacy through-model attachments may exist even though new ones are currently disallowed.
-        attachments += StoryAttachment.objects.bulk_create([StoryAttachment(
+        attachments.append(StoryAttachment.objects.create(
             story=story, content_type=ContentType.objects.get_for_model(relation), object_id=relation.pk
-        )])
+        ))
         facet_type = ContentType.objects.get_for_model(self.facet)
         bookmark = Bookmark.objects.create(user=self.admin, content_type=facet_type, object_id=self.facet.pk)
         permission = ObjectPermission.objects.create(

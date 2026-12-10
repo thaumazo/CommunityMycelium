@@ -492,7 +492,7 @@ def bioregion_detail_view(request, pk):
             "latitude": float(marker_location.latitude),
             "longitude": float(marker_location.longitude),
             "url": reverse("story_detail", kwargs={"pk": story.pk}),
-            "relevant_tags": story.relevant_tags,
+            "relevant_tags": story.relevant_tags_for(request.user),
         })
 
     active_tab = (request.GET.get("tab") or request.POST.get("active_tab") or "details").strip().lower()

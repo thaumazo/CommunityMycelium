@@ -13,7 +13,7 @@ from apps.acl.utils import get_permitted_objects, get_permitted_object, is_permi
 from apps.utils.pagination import paginate_queryset
 from apps.utils.form_tokens import get_form_token, validate_form_token
 from apps.utils.superuser_fields import attach_creator_field, apply_creator_field
-from .models import Story, StoryMedia, StoryAttachment, StoryGeoPin, StoryLink
+from .models import Story, StoryMedia, StoryAttachment, StoryGeoPin, StoryLink, can_manage_character_attachment
 from .forms import StoryForm, StoryMediaForm
 
 
@@ -24,7 +24,9 @@ def _attachment_type_config():
     from apps.communities.models import Community
     from apps.challenges.models import Challenge
     from apps.capitals.models import Capital
-    from apps.metacrisis_facets.models import Metacrisis_facet
+    from apps.metacrisis_facets.models import Metacrisis_facet, UserMetacrisisFacet
+    from apps.socialroles.models import UserSocialrole
+    from apps.maladaptives.models import UserMaladaptive
     from apps.locations.models import Location
 
     config = {
@@ -84,6 +86,30 @@ def _attachment_type_config():
             "display": lambda obj: obj.title,
             "search": ["title", "description"],
         },
+        "user_socialrole": {
+            "app_label": "socialroles",
+            "model_name": "usersocialrole",
+            "model": UserSocialrole,
+            "label": "Person's Social Role",
+            "display": lambda obj: str(obj),
+            "search": ["user__username", "user__full_name", "socialrole__title"],
+        },
+        "user_metacrisis_facet": {
+            "app_label": "metacrisis_facets",
+            "model_name": "usermetacrisisfacet",
+            "model": UserMetacrisisFacet,
+            "label": "Person's Metacrisis Facet",
+            "display": lambda obj: str(obj),
+            "search": ["user__username", "user__full_name", "metacrisis_facet__title"],
+        },
+        "user_maladaptive": {
+            "app_label": "maladaptives",
+            "model_name": "usermaladaptive",
+            "model": UserMaladaptive,
+            "label": "Person's Pitfall",
+            "display": lambda obj: str(obj),
+            "search": ["user__username", "user__full_name", "maladaptive__title"],
+        },
         "location": {
             "app_label": "locations",
             "model_name": "location",
@@ -103,6 +129,7 @@ def _attachment_type_config():
         del config["location"]
     if not is_metacrisis_facets_active():
         del config["metacrisis_facet"]
+        del config["user_metacrisis_facet"]
     return config
 
 
@@ -167,10 +194,13 @@ def story_attachment_options_view(request):
     if not config:
         return JsonResponse({"results": []})
 
-    permitted = get_permitted_objects(request.user, "view", config["model"])
+    character_target = (config["app_label"], config["model_name"]) in StoryAttachment.CHARACTER_TARGETS
+    permitted = get_permitted_objects(request.user, "change" if character_target else "view", config["model"])
     queryset = permitted if hasattr(permitted, "filter") else config["model"].objects.filter(
         pk__in=[obj.pk for obj in permitted]
     )
+    if character_target:
+        queryset = queryset | config["model"].objects.filter(user=request.user)
 
     if query:
         search_q = Q()
@@ -178,10 +208,14 @@ def story_attachment_options_view(request):
             search_q |= Q(**{f"{field}__icontains": query})
         queryset = queryset.filter(search_q)
 
-    queryset = queryset.order_by("pk")[:25]
+    queryset = queryset.order_by("pk")
+    if not character_target:
+        queryset = queryset[:25]
 
     results = []
     for obj in queryset:
+        if character_target and not can_manage_character_attachment(request.user, obj):
+            continue
         token = f"{config['app_label']}.{config['model_name']}:{obj.pk}"
         results.append({
             "id": obj.pk,
@@ -189,6 +223,8 @@ def story_attachment_options_view(request):
             "label": config["display"](obj),
             "typeLabel": config["label"],
         })
+        if len(results) == 25:
+            break
 
     return JsonResponse({"results": results})
 
@@ -281,8 +317,11 @@ def _sync_story_contexts(story, cleaned_data, user):
     link_relation = cleaned_data.get("story_link_relation") or StoryLink.RELATION_CONTINUATION
 
     hidden_targets = inactive_targets()
-    existing = without_inactive_targets(StoryAttachment.objects.filter(story=story), hidden_targets)
-    existing.delete()
+    existing = list(without_inactive_targets(
+        StoryAttachment.objects.filter(story=story).select_related("content_type"), hidden_targets
+    ))
+    selected = set()
+    selected_order = []
     for app_label, model_name, object_id in attachment_targets:
         if (app_label, model_name) in hidden_targets:
             raise ValidationError("The target Capability is inactive; its attachments cannot be changed.")
@@ -297,14 +336,33 @@ def _sync_story_contexts(story, cleaned_data, user):
         content_object = model_class.objects.filter(pk=object_id).first()
         if not content_object:
             raise ValidationError(f"Attachment target not found: {app_label}.{model_name}:{object_id}")
-        if not is_permitted(user, "view", content_object):
+        if (app_label, model_name) in StoryAttachment.CHARACTER_TARGETS:
+            permitted = can_manage_character_attachment(user, content_object)
+        else:
+            permitted = is_permitted(user, "view", content_object)
+        if not permitted:
             raise PermissionDenied(f"No permission to attach story to {app_label}.{model_name}:{object_id}")
 
-        StoryAttachment.objects.create(
-            story=story,
-            content_type=content_type,
-            object_id=object_id,
-        )
+        key = (content_type.pk, object_id)
+        if key in selected:
+            raise ValidationError(f"Duplicate attachment target: {app_label}.{model_name}:{object_id}")
+        selected.add(key)
+        selected_order.append(key)
+
+    existing_keys = set()
+    for attachment in existing:
+        key = (attachment.content_type_id, attachment.object_id)
+        existing_keys.add(key)
+        if key not in selected:
+            target_type = (attachment.content_type.app_label, attachment.content_type.model)
+            if target_type in StoryAttachment.CHARACTER_TARGETS:
+                target = attachment.content_object
+                if target is None or not can_manage_character_attachment(user, target):
+                    continue
+            attachment.delete()
+    for content_type_id, object_id in selected_order:
+        if (content_type_id, object_id) not in existing_keys:
+            StoryAttachment.objects.create(story=story, content_type_id=content_type_id, object_id=object_id)
 
     StoryGeoPin.objects.filter(story=story).delete()
     for pin in geo_pins:
@@ -352,6 +410,10 @@ def story_list_view(request):
                 raise Http404("The target Capability is inactive.")
             if StoryAttachment.is_attachable_content_type(app_label, model_name):
                 content_type = ContentType.objects.get(app_label=app_label, model=model_name)
+                if (app_label, model_name) in StoryAttachment.CHARACTER_TARGETS:
+                    target = get_object_or_404(content_type.model_class(), pk=object_id)
+                    if not is_permitted(request.user, "view", target):
+                        raise PermissionDenied
                 attachment_story_ids = StoryAttachment.objects.filter(
                     content_type=content_type,
                     object_id=object_id,
@@ -367,7 +429,7 @@ def story_list_view(request):
                     target_obj = model_class.objects.filter(pk=object_id).first()
                     if target_obj:
                         attached_to_label = str(target_obj)
-        except Http404:
+        except (Http404, PermissionDenied):
             raise
         except Exception:
             # Ignore malformed filters and fall back to unfiltered list.
@@ -462,11 +524,15 @@ def story_create_view(request):
             if not has_change_permission and not can_submit_community_note:
                 messages.error(request, "You don't have permission to attach stories to this object.")
                 raise PermissionDenied
+            if (app_label, model_name) in StoryAttachment.CHARACTER_TARGETS and not can_manage_character_attachment(request.user, attachment_target):
+                raise PermissionDenied
 
             default_connections, recommended_connections = _derive_connection_defaults_and_recommendations(
                 attachment_target,
                 request.user,
             )
+            if request.method == "POST":
+                default_connections = []
         except ValueError as e:
             messages.error(request, f"Invalid attachment type format: {e}")
             raise PermissionDenied
@@ -568,6 +634,7 @@ def story_create_view(request):
 def story_edit_view(request, pk):
     """Edit a story."""
     story = get_permitted_object(request.user, "change", Story, pk)
+    default_connections = []
     
     if request.method == "POST":
         form = StoryForm(request.POST, instance=story, current_user=request.user)
@@ -591,11 +658,20 @@ def story_edit_view(request, pk):
     else:
         form = StoryForm(instance=story, current_user=request.user)
         attach_creator_field(form, request.user, story)
+        initial_tokens = set((form.fields["attachment_targets"].initial or "").splitlines())
+        for attachment in story.attachments.select_related("content_type"):
+            target_type = (attachment.content_type.app_label, attachment.content_type.model)
+            if target_type in StoryAttachment.CHARACTER_TARGETS:
+                token = f"{target_type[0]}.{target_type[1]}:{attachment.object_id}"
+                if token in initial_tokens:
+                    connection = _connection_for_object(attachment.content_object)
+                    if connection:
+                        default_connections.append(connection)
     
     return render(request, "stories/story_form.html", {
         "form": form,
         "story": story,
-        "default_connections": [],
+        "default_connections": default_connections,
         "recommended_connections": [],
     })
 

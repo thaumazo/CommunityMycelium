@@ -6,6 +6,16 @@ User = get_user_model()
 register = template.Library()
 
 
+@register.filter
+def story_attachments_for(story, user):
+    return story.visible_attachments_for(user)
+
+
+@register.filter
+def story_tags_for(story, user):
+    return story.relevant_tags_for(user)
+
+
 @register.simple_tag
 def can(user, action, obj):
     """Check if a user can perform an action on an object.

@@ -9,6 +9,12 @@ from apps.core.activation import inactive_targets, without_inactive_targets
 User = get_user_model()
 
 
+def can_manage_character_attachment(user, obj):
+    from apps.acl.utils import is_permitted
+
+    return bool(user and user.is_authenticated) and is_permitted(user, "view", obj) and is_permitted(user, "change", obj)
+
+
 class Story(models.Model):
     """
     Core story model for warm data narratives.
@@ -160,14 +166,33 @@ class Story(models.Model):
     @property
     def visible_attachments(self):
         attachments = self.attachments.select_related("content_type")
-        return without_inactive_targets(attachments, inactive_targets())
+        return without_inactive_targets(attachments, inactive_targets() | StoryAttachment.CHARACTER_TARGETS)
+
+    def visible_attachments_for(self, user):
+        from apps.acl.utils import is_permitted
+
+        attachments = without_inactive_targets(
+            self.attachments.select_related("content_type"), inactive_targets()
+        )
+        return [
+            attachment for attachment in attachments
+            if (attachment.content_type.app_label, attachment.content_type.model) not in StoryAttachment.CHARACTER_TARGETS
+            or (attachment.content_object is not None and is_permitted(user, "view", attachment.content_object))
+        ]
 
     @property
     def relevant_tags(self):
+        return self._tags_for_attachments(self.visible_attachments)
+
+    def relevant_tags_for(self, user):
+        return self._tags_for_attachments(self.visible_attachments_for(user))
+
+    @staticmethod
+    def _tags_for_attachments(attachments):
         tags = []
         seen = set()
 
-        for attachment in self.visible_attachments:
+        for attachment in attachments:
             context = (attachment.attachment_context or "").strip()
             if context and context not in seen:
                 seen.add(context)
@@ -411,7 +436,13 @@ class StoryAttachment(models.Model):
         # Prevent duplicate attachments
         unique_together = ['story', 'content_type', 'object_id']
 
-    ATTACHABLE_TARGETS = {
+    CHARACTER_TARGETS = {
+        ("socialroles", "usersocialrole"),
+        ("metacrisis_facets", "usermetacrisisfacet"),
+        ("maladaptives", "usermaladaptive"),
+    }
+
+    ATTACHABLE_TARGETS = CHARACTER_TARGETS | {
         ("projects", "project"),
         ("projects", "projectcapitalin"),
         ("projects", "projectcapitalout"),
@@ -427,6 +458,18 @@ class StoryAttachment(models.Model):
     @classmethod
     def is_attachable_content_type(cls, app_label, model):
         return (app_label, model) in cls.ATTACHABLE_TARGETS
+
+    @property
+    def display_type(self):
+        labels = {
+            ("socialroles", "usersocialrole"): "Person's Social Role",
+            ("metacrisis_facets", "usermetacrisisfacet"): "Person's Metacrisis Facet",
+            ("maladaptives", "usermaladaptive"): "Person's Pitfall",
+        }
+        return labels.get(
+            (self.content_type.app_label, self.content_type.model),
+            self.content_type.model.title(),
+        )
 
     def clean(self):
         if self.content_type and not self.is_attachable_content_type(self.content_type.app_label, self.content_type.model):

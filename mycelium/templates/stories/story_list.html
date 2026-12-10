@@ -45,18 +45,20 @@
                     {% if story.text_content %}
                       <p class="text-sm text-gray-700 mt-2">{{ story.text_content|markdown_to_html|striptags|truncatewords:30 }}</p>
                     {% endif %}
-                    {% if story.relevant_tags %}
+                    {% with story_tags=story|story_tags_for:request.user %}{% if story_tags %}
                       <div class="mt-3 flex flex-wrap gap-2">
-                        {% for tag in story.relevant_tags %}
+                        {% for tag in story_tags %}
                           <span class="inline-flex items-center px-2 py-1 rounded-full bg-indigo-50 text-indigo-700 text-xs font-medium">{{ tag }}</span>
                         {% endfor %}
                       </div>
-                    {% endif %}
+                    {% endif %}{% endwith %}
+                    {% with story_attachments=story|story_attachments_for:request.user %}
                     <div class="mt-2 flex items-center gap-2 text-xs text-gray-500">
                       <span>{{ story.media.count }} media</span>
                       <span>•</span>
-                      <span>{{ story.visible_attachments|length }} attachment{{ story.visible_attachments|length|pluralize }}</span>
+                      <span>{{ story_attachments|length }} attachment{{ story_attachments|length|pluralize }}</span>
                     </div>
+                    {% endwith %}
                   </div>
                   {% can request.user 'change' story as check %}
                   {% if check %}

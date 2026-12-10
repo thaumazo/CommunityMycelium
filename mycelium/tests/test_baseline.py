@@ -9,9 +9,12 @@ from apps.bioregions.models import Bioregion
 from apps.bookmarks.models import Bookmark
 from apps.capitals.models import Capital
 from apps.commons.models import Commons, CommonsApplication
+from apps.core.models import CapabilityState
 from apps.locations.forms import LocationForm
 from apps.locations.models import Location
+from apps.maladaptives.models import Maladaptive, UserMaladaptive
 from apps.meetings.models import Meeting
+from apps.metacrisis_facets.models import Metacrisis_facet, UserMetacrisisFacet
 from apps.projects.forms import ProjectForm
 from apps.projects.models import Project, ProjectCapitalIn, ProjectCapitalOut
 from apps.relationships.models import (
@@ -21,6 +24,7 @@ from apps.relationships.models import (
 )
 from apps.resolutions.models import Resolution
 from apps.stories.models import Story, StoryAttachment
+from apps.socialroles.models import Socialrole, UserSocialrole
 from apps.tasks.models import Task
 
 
@@ -545,3 +549,172 @@ class CapitalWorkflowTests(TestCase):
         self.assertContains(self.client.get(delete_url), capital.title)
         self.assertRedirects(self.client.post(delete_url), reverse("capital_list"))
         self.assertFalse(Capital.objects.filter(pk=capital.pk).exists())
+
+
+class CharacterStoryWorkflowTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = User.objects.create_user(username="character-owner", view_members=True)
+        cls.other = User.objects.create_user(username="character-other", view_members=True)
+        role = Socialrole.objects.create(title="Distinct Role")
+        facet = Metacrisis_facet.objects.create(title="Distinct Facet")
+        pitfall = Maladaptive.objects.create(title="Distinct Pitfall")
+        cls.relations = [
+            UserSocialrole.objects.create(user=cls.owner, socialrole=role),
+            UserMetacrisisFacet.objects.create(user=cls.owner, metacrisis_facet=facet),
+            UserMaladaptive.objects.create(user=cls.owner, maladaptive=pitfall),
+        ]
+        cls.other_role = UserSocialrole.objects.create(user=cls.other, socialrole=role)
+
+    @staticmethod
+    def token(relation):
+        return f"{relation._meta.app_label}.{relation._meta.model_name}:{relation.pk}"
+
+    def test_create_and_edit_each_character_connection(self):
+        self.client.force_login(self.owner)
+        for relation in self.relations:
+            with self.subTest(relation=relation._meta.model_name):
+                url = reverse("story_create")
+                params = {
+                    "attach_to_type": f"{relation._meta.app_label}.{relation._meta.model_name}",
+                    "attach_to_id": relation.pk,
+                }
+                page = self.client.get(url, params)
+                self.assertEqual(page.status_code, 200)
+                self.assertEqual(page.context["form"].fields["attachment_targets"].initial, self.token(relation))
+                self.assertEqual(page.context["default_connections"][0]["token"], self.token(relation))
+                response = self.client.post(f"{url}?attach_to_type={params['attach_to_type']}&attach_to_id={relation.pk}", {
+                    "form_token": page.context["form_token"], "title": f"Story {relation.pk} {relation._meta.model_name}",
+                    "time_precision": "none", "attachment_targets": self.token(relation),
+                })
+                self.assertEqual(response.status_code, 302)
+                story = Story.objects.get(title=f"Story {relation.pk} {relation._meta.model_name}")
+                attachment = story.attachments.get()
+                self.assertEqual(attachment.content_object, relation)
+                attachment.attachment_context = "Personal context"
+                attachment.save()
+                self.assertContains(self.client.get(reverse("user_character", args=[self.owner.pk])), story.title)
+                self.assertNotContains(self.client.get(reverse("user_character", args=[self.other.pk])), story.title)
+                edit_url = reverse("story_edit", args=[story.pk])
+                form = self.client.get(edit_url).context["form"]
+                self.assertEqual(form.fields["attachment_targets"].initial, self.token(relation))
+                edit_page = self.client.get(edit_url)
+                self.assertEqual(edit_page.context["default_connections"][0]["label"], str(relation))
+                response = self.client.post(edit_url, {
+                    "title": story.title, "time_precision": "none", "attachment_targets": self.token(relation),
+                })
+                self.assertEqual(response.status_code, 302)
+                attachment.refresh_from_db()
+                self.assertEqual(attachment.attachment_context, "Personal context")
+                self.assertContains(self.client.get(reverse("story_detail", args=[story.pk])), str(relation))
+                response = self.client.post(edit_url, {
+                    "title": story.title, "time_precision": "none", "attachment_targets": "",
+                })
+                self.assertEqual(response.status_code, 302)
+                self.assertFalse(StoryAttachment.objects.filter(pk=attachment.pk).exists())
+
+    def test_character_targets_require_permission_and_do_not_leak(self):
+        self.client.force_login(self.other)
+        relation = self.relations[0]
+        self.assertEqual(self.client.get(reverse("story_create"), {
+            "attach_to_type": "socialroles.usersocialrole", "attach_to_id": relation.pk,
+        }).status_code, 403)
+        page = self.client.get(reverse("story_create"))
+        response = self.client.post(reverse("story_create"), {
+            "form_token": page.context["form_token"], "title": "Forbidden link", "time_precision": "none",
+            "attachment_targets": self.token(relation),
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Story.objects.filter(title="Forbidden link").exists())
+
+        story = Story.objects.create(title="Public story", created_by=self.owner, view_public=True)
+        StoryAttachment.objects.create(story=story, content_object=relation)
+        for route in ("story_detail", "story_list"):
+            url = reverse(route, args=[story.pk]) if route == "story_detail" else reverse(route)
+            self.assertNotContains(self.client.get(url), str(relation))
+        self.assertEqual(self.client.get(reverse("story_list"), {"attached_to": self.token(relation)}).status_code, 403)
+        location = Location.objects.create(
+            title="Public location", created_by=self.owner, view_members=True, latitude=1, longitude=2,
+        )
+        region = Bioregion.objects.create(title="Public region", created_by=self.owner, view_members=True)
+        region.locations.add(location)
+        story.primary_location = location
+        story.save()
+        region_page = self.client.get(reverse("bioregion_detail", args=[region.pk]))
+        map_story = next(item for item in region_page.context["map_stories_json"] if item["title"] == story.title)
+        self.assertNotIn(str(relation), map_story["relevant_tags"])
+        self.client.logout()
+        self.assertNotContains(self.client.get(reverse("story_detail", args=[story.pk])), str(relation))
+
+    def test_connection_chooser_and_delegated_permissions(self):
+        relation = self.relations[0]
+        content_type = ContentType.objects.get_for_model(relation)
+        self.client.force_login(self.other)
+        options_url = reverse("story_attachment_options")
+        query = {"type": "user_socialrole", "q": "Distinct"}
+        self.assertEqual(
+            [item["token"] for item in self.client.get(options_url, query).json()["results"]],
+            [self.token(self.other_role)],
+        )
+        ObjectPermission.objects.create(user=self.other, content_type=content_type, object_id=relation.pk, action="view")
+        self.assertNotIn(
+            self.token(relation), [item["token"] for item in self.client.get(options_url, query).json()["results"]]
+        )
+        source = {"attach_to_type": "socialroles.usersocialrole", "attach_to_id": relation.pk}
+        self.assertEqual(self.client.get(reverse("story_create"), source).status_code, 403)
+        story = Story.objects.create(title="Delegated story", created_by=self.other)
+        response = self.client.post(reverse("story_edit", args=[story.pk]), {
+            "title": story.title, "time_precision": "none", "attachment_targets": self.token(relation),
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "No permission to attach story")
+        self.assertFalse(story.attachments.exists())
+        ObjectPermission.objects.create(user=self.other, content_type=content_type, object_id=relation.pk, action="change")
+        results = self.client.get(options_url, query).json()["results"]
+        self.assertIn(self.token(relation), [item["token"] for item in results])
+        page = self.client.get(reverse("story_create"), source)
+        self.assertEqual(page.context["form"].fields["attachment_targets"].initial, self.token(relation))
+        response = self.client.post(reverse("story_edit", args=[story.pk]), {
+            "title": story.title, "time_precision": "none", "attachment_targets": self.token(relation),
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(story.attachments.get().content_object, relation)
+        self.assertContains(self.client.get(reverse("story_detail", args=[story.pk])), str(relation))
+        ObjectPermission.objects.filter(user=self.other, content_type=content_type, object_id=relation.pk, action="change").delete()
+        edit_url = reverse("story_edit", args=[story.pk])
+        self.assertNotContains(self.client.get(edit_url), self.token(relation))
+        self.client.post(edit_url, {"title": story.title, "time_precision": "none", "attachment_targets": ""})
+        self.assertTrue(story.attachments.filter(content_type=content_type, object_id=relation.pk).exists())
+
+    def test_character_page_respects_story_object_permissions(self):
+        story = Story.objects.create(title="Privately shared story", created_by=self.other)
+        StoryAttachment.objects.create(story=story, content_object=self.relations[0])
+        self.client.force_login(self.owner)
+        page_url = reverse("user_character", args=[self.owner.pk])
+        self.assertNotContains(self.client.get(page_url), story.title)
+        ObjectPermission.objects.create(
+            user=self.owner, content_type=ContentType.objects.get_for_model(story), object_id=story.pk, action="view",
+        )
+        self.assertContains(self.client.get(page_url), story.title)
+
+    def test_inactive_facet_and_inaccessible_links_survive_unrelated_edits(self):
+        facet = self.relations[1]
+        role = self.relations[0]
+        story = Story.objects.create(title="Shared story", created_by=self.other, view_members=True)
+        facet_link = StoryAttachment.objects.create(story=story, content_object=facet, attachment_context="Facet context")
+        role_link = StoryAttachment.objects.create(story=story, content_object=role, attachment_context="Role context")
+        CapabilityState.objects.create(capability_id="metacrisis_facets", active=False)
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(reverse("story_attachment_options"), {"type": "user_metacrisis_facet"}).json()["results"], [])
+        edit = reverse("story_edit", args=[story.pk])
+        self.assertNotContains(self.client.get(edit), self.token(role))
+        self.assertNotContains(self.client.get(edit), self.token(facet))
+        response = self.client.post(edit, {
+            "title": "Updated story", "time_precision": "none", "attachment_targets": "", "view_members": "on",
+        })
+        self.assertEqual(response.status_code, 302)
+        for link in (facet_link, role_link):
+            link.refresh_from_db()
+        CapabilityState.objects.filter(capability_id="metacrisis_facets").update(active=True)
+        self.client.force_login(self.owner)
+        self.assertContains(self.client.get(reverse("user_character", args=[self.owner.pk])), "Updated story")

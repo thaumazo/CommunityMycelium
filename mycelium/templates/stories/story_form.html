@@ -131,6 +131,9 @@
                     {% if challenges_active %}<option value="challenge">Challenge</option>{% endif %}
                     {% if capitals_active %}<option value="capital">Permaculture Capital</option>{% endif %}
                     {% if metacrisis_facets_active %}<option value="metacrisis_facet">Metacrisis Facet</option>{% endif %}
+                    <option value="user_socialrole">Person's Social Role</option>
+                    {% if metacrisis_facets_active %}<option value="user_metacrisis_facet">Person's Metacrisis Facet</option>{% endif %}
+                    <option value="user_maladaptive">Person's Pitfall</option>
                     {% if locations_active %}<option value="location">Location</option>{% endif %}
                   </select>
                 </div>
@@ -364,8 +367,14 @@
           var btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'w-full text-left px-2 py-1 rounded hover:bg-gray-100 text-sm';
-          btn.innerHTML = '<span class="font-medium">' + item.label + '</span>' +
-            ' <span class="text-xs text-gray-500">(' + item.typeLabel + ' #' + item.id + ')</span>';
+          var label = document.createElement('span');
+          label.className = 'font-medium';
+          label.textContent = item.label;
+          var typeLabel = document.createElement('span');
+          typeLabel.className = 'text-xs text-gray-500';
+          typeLabel.textContent = ' (' + item.typeLabel + ' #' + item.id + ')';
+          btn.appendChild(label);
+          btn.appendChild(typeLabel);
 
           btn.addEventListener('click', function () {
             selectedTokens.add(item.token);
