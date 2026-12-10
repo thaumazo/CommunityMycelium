@@ -126,7 +126,7 @@
                     <option value="project">Project</option>
                     <option value="person">Person</option>
                     <option value="community">Community</option>
-                    <option value="challenge">Challenge</option>
+                    {% if challenges_active %}<option value="challenge">Challenge</option>{% endif %}
                     {% if capitals_active %}<option value="capital">Permaculture Capital</option>{% endif %}
                     <option value="metacrisis_facet">Metacrisis Facet</option>
                     {% if locations_active %}<option value="location">Location</option>{% endif %}

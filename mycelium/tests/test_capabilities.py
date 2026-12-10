@@ -659,3 +659,136 @@ class BioregionsActivationTests(TestCase):
         csrf_client.force_login(self.admin)
         self.assertEqual(csrf_client.post(url, {"action": "deactivate"}).status_code, 403)
         self.assertEqual(self.client.get(url).status_code, 405)
+
+
+class ChallengesActivationTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        User = get_user_model()
+        cls.admin = User.objects.create_superuser(
+            username="challenges-admin", email="challenges@example.com",
+            password="test-password", full_name="Admin",
+        )
+        cls.staff = User.objects.create_user(username="challenges-staff", is_staff=True)
+        cls.region = Bioregion.objects.create(title="Region", created_by=cls.admin, view_members=True)
+        cls.challenge = Challenge.objects.create(
+            title="Distinct Challenge", created_by=cls.admin, related_bioregion=cls.region
+        )
+
+    def set_active(self, capability, active):
+        response = self.client.post(
+            reverse("core:capability_activation", args=[capability]),
+            {"action": "activate" if active else "deactivate"},
+        )
+        self.assertEqual(response.status_code, 302)
+
+    def test_staff_can_view_but_only_superusers_can_change_activation(self):
+        url = reverse("core:capability_activation", args=["challenges"])
+        self.client.force_login(self.staff)
+        catalog = self.client.get(reverse("core:capability_list"))
+        entry = next(entry for entry in catalog.context["capabilities"] if entry["capability"].id == "challenges")
+        self.assertTrue(entry["managed"])
+        self.assertTrue(entry["active"])
+        self.assertTrue(next(i for i in entry["integrations"] if i["details"].target == "bioregions")["catalogued"])
+        self.assertEqual(self.client.post(url, {"action": "deactivate"}).status_code, 403)
+        self.assertFalse(CapabilityState.objects.filter(capability_id="challenges").exists())
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.assertEqual(self.client.post(url, {"action": "invalid"}).status_code, 400)
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.admin)
+        self.assertEqual(csrf_client.post(url, {"action": "deactivate"}).status_code, 403)
+
+    def test_challenges_and_bioregions_combinations(self):
+        self.client.force_login(self.admin)
+        for challenges, bioregions in ((True, True), (True, False), (False, True), (False, False), (True, True)):
+            with self.subTest(challenges=challenges, bioregions=bioregions):
+                self.set_active("challenges", challenges)
+                self.set_active("bioregions", bioregions)
+                self.assertEqual(self.client.get(reverse("challenge_list")).status_code, 200 if challenges else 404)
+                self.assertEqual(self.client.get(reverse("bioregion_list")).status_code, 200 if bioregions else 404)
+                if challenges:
+                    response = self.client.get(reverse("challenge_edit", args=[self.challenge.pk]))
+                    self.assertEqual("related_bioregion" in response.context["form"].fields, bioregions)
+                if bioregions:
+                    response = self.client.get(reverse("bioregion_detail", args=[self.region.pk]), {"tab": "challenges"})
+                    self.assertEqual(self.challenge.title in response.content.decode(), challenges)
+                    self.assertEqual('data-tab="challenges"' in response.content.decode(), challenges)
+                    if not challenges:
+                        self.assertEqual(response.context["active_tab"], "details")
+                        self.assertNotContains(response, "Import Challenges")
+                if not (challenges and bioregions):
+                    response = self.client.post(
+                        reverse("bioregion_challenge_import", args=[self.region.pk]),
+                        {"challenge_import_json": '{"challenges": [{"title": "Blocked"}]}'},
+                    )
+                    self.assertEqual(response.status_code, 404)
+                    self.assertFalse(Challenge.objects.filter(title="Blocked").exists())
+                self.challenge.refresh_from_db()
+                self.assertEqual(self.challenge.related_bioregion_id, self.region.pk)
+
+        response = self.client.post(
+            reverse("bioregion_challenge_import", args=[self.region.pk]),
+            {"challenge_import_json": '{"challenges": [{"title": "Imported"}]}'},
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(Challenge.objects.filter(title="Imported", related_bioregion=self.region).exists())
+
+    def test_deactivation_preserves_story_attachments_bookmarks_and_permissions(self):
+        story = Story.objects.create(title="Connected story", created_by=self.admin)
+        challenge_type = ContentType.objects.get_for_model(self.challenge)
+        attachment = StoryAttachment.objects.create(
+            story=story, content_type=challenge_type, object_id=self.challenge.pk, attachment_context="Context"
+        )
+        bookmark = Bookmark.objects.create(user=self.admin, content_type=challenge_type, object_id=self.challenge.pk)
+        permission = ObjectPermission.objects.create(
+            user=self.staff, content_type=challenge_type, object_id=self.challenge.pk, action="view"
+        )
+        region_attachment = StoryAttachment.objects.create(
+            story=story, content_type=ContentType.objects.get_for_model(self.region), object_id=self.region.pk
+        )
+        self.client.force_login(self.admin)
+        self.set_active("challenges", False)
+        self.set_active("bioregions", False)
+        for route in ("challenge_list", "challenge_create"):
+            self.assertEqual(self.client.get(reverse(route)).status_code, 404)
+        for route in ("challenge_detail", "challenge_edit", "challenge_delete"):
+            self.assertEqual(self.client.get(reverse(route, args=[self.challenge.pk])).status_code, 404)
+        self.assertNotContains(self.client.get(reverse("bookmark_list")), self.challenge.title)
+        self.assertEqual(self.client.post(reverse("bookmark_toggle", args=["challenges", "challenge", self.challenge.pk])).status_code, 404)
+        self.assertNotContains(self.client.get(reverse("story_detail", args=[story.pk])), self.challenge.title)
+        self.assertEqual(self.client.get(reverse("story_attachment_options"), {"type": "challenge"}).json()["results"], [])
+        self.assertEqual(self.client.get(reverse("story_create"), {
+            "attach_to_type": "challenges.challenge", "attach_to_id": self.challenge.pk,
+        }).status_code, 404)
+        edit_url = reverse("story_edit", args=[story.pk])
+        self.assertNotContains(self.client.get(edit_url), 'value="challenge"')
+        rejected = self.client.post(edit_url, {
+            "title": story.title, "created_by": self.admin.pk, "time_precision": "none",
+            "attachment_targets": f"challenges.challenge:{self.challenge.pk}",
+        })
+        self.assertEqual(rejected.status_code, 200)
+        self.assertEqual(self.client.post(edit_url, {
+            "title": story.title, "created_by": self.admin.pk, "time_precision": "none",
+            "attachment_targets": "",
+        }).status_code, 302)
+        for obj in (self.challenge, attachment, region_attachment, bookmark, permission):
+            obj.refresh_from_db()
+        self.set_active("challenges", True)
+        self.set_active("bioregions", True)
+        self.assertContains(self.client.get(reverse("story_detail", args=[story.pk])), self.challenge.title)
+        self.assertContains(self.client.get(reverse("story_detail", args=[story.pk])), self.region.title)
+        self.assertContains(self.client.get(reverse("bookmark_list")), self.challenge.title)
+
+    def test_api_unavailable_while_inactive(self):
+        self.client.force_login(self.admin)
+        self.set_active("challenges", False)
+        api = APIClient()
+        api.force_authenticate(self.admin)
+        self.assertEqual(api.get(reverse("challenge-list")).status_code, 404)
+        self.assertEqual(api.post(reverse("challenge-list"), {"title": "Blocked"}, format="json").status_code, 404)
+        self.assertFalse(Challenge.objects.filter(title="Blocked").exists())
+        self.set_active("challenges", True)
+        response = api.get(reverse("challenge-list"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, self.challenge.title)

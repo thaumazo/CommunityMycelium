@@ -42,7 +42,7 @@
                 <ul class="tab-list">
                   <li class="tab {% if active_tab == 'details' or not active_tab %}active{% endif %}" data-tab="details">Details</li>
                   <li class="tab {% if active_tab == 'stories' %}active{% endif %}" data-tab="stories">Stories <span class="ml-1 inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-xs">{{ bioregion_story_count }}</span></li>
-                  <li class="tab {% if active_tab == 'challenges' %}active{% endif %}" data-tab="challenges">Challenges</li>
+                  {% if challenges_active %}<li class="tab {% if active_tab == 'challenges' %}active{% endif %}" data-tab="challenges">Challenges</li>{% endif %}
                   <li class="tab {% if active_tab == 'doughnut' %}active{% endif %}" data-tab="doughnut">Doughnuts</li>
                   <li class="tab {% if active_tab == 'people' %}active{% endif %}" data-tab="people">People</li>
                   <li class="tab {% if active_tab == 'organizations' %}active{% endif %}" data-tab="organizations">Orgs</li>
@@ -200,13 +200,14 @@
                 </dl>
                 <div class="mt-4 p-4 bg-blue-50 rounded-lg">
                   <p class="text-sm text-gray-700">
-                    <a href="{% url 'login' %}" class="font-medium text-indigo-600 hover:text-indigo-500">Log in</a> to see related challenges and more details.
+                    <a href="{% url 'login' %}" class="font-medium text-indigo-600 hover:text-indigo-500">Log in</a> to see {% if challenges_active %}related challenges and {% endif %}more details.
                   </p>
                 </div>
               </div>
               {% endif %}
 
               {% if user.is_authenticated %}
+              {% if challenges_active %}
               <div class="tab-content hidden" id="challenges">
                 <h2 class="text-lg leading-6 font-medium text-gray-900">Challenges</h2>
 
@@ -328,7 +329,7 @@
                   }
                 })();
                 </script></div>
-
+              {% endif %}
 
               </div>
 
@@ -534,7 +535,7 @@
 
                 {% can request.user 'change' bioregion as can_import_challenges %}
                 {% url 'bioregion_challenge_import' bioregion.pk as challenge_import_url %}
-                {% if can_import_challenges and challenge_import_url %}
+                {% if challenges_active and can_import_challenges and challenge_import_url %}
                   <div class="mt-8 border border-gray-200 rounded-lg p-4 bg-gray-50">
                     <h3 class="text-base font-semibold text-gray-900">Import Challenges from JSON</h3>
                     <p class="text-sm text-gray-600 mt-1">

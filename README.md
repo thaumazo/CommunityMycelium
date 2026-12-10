@@ -94,7 +94,7 @@ declaring its required dependencies and optional integrations. Shared platform
 services remain separate.
 
 The initial, deliberately partial catalog is in
-`mycelium/apps/core/capability_catalog.py`; Capitals, Locations, and Bioregions provide their
+`mycelium/apps/core/capability_catalog.py`; Capitals, Locations, Bioregions, and Challenges provide their
 metadata in their respective app directories. Each entry declares a stable ID, owned
 Django apps, required Capability IDs, required platform apps, and informational
 integrations with descriptions and current coupling notes. `requires` describes
@@ -112,8 +112,8 @@ that an app can be disabled. Uncatalogued Capabilities and their dependencies
 are not checked. This is not an installer.
 
 Staff can view the partial catalog at `/core/capabilities/` or via the mobile
-navigation menu. Superusers can activate or deactivate Capitals, Locations, and
-Bioregions there; all are active by default for existing installations. Deactivation hides
+navigation menu. Superusers can activate or deactivate Capitals, Locations,
+Bioregions, and Challenges there; all are active by default for existing installations. Deactivation hides
 Capitals pages,
 Location and Move fields, Story connections, and favourites without deleting
 their data, and reactivation restores them. Deactivating Locations similarly
@@ -127,7 +127,9 @@ deleting links. Its API endpoint and related API fields are also unavailable;
 API writes containing those fields are rejected while it is inactive.
 Onboarding and invitations remain available without selecting a Bioregion;
 existing invitations and relationships are retained. Challenge visibility still
-uses existing Bioregion links, even while Bioregions is inactive. These are
+uses existing Bioregion links, even while Bioregions is inactive. Deactivating
+Challenges hides its pages and API, Bioregion challenge lists and imports, Story
+connections, and favourites, while retaining records and links. These are
 feature switches, not security or data-access boundaries.
 The catalog also shows declared requirements, integrations, reverse
 relationships among catalogued Capabilities, and installed Django apps.
@@ -152,8 +154,8 @@ forms live in the Capitals app. Their join models and historical migrations
 still depend on Capitals, so deactivation does not uninstall its Django app or
 remove its tables. Locations has similar historical model and migration
 dependencies with Bioregions, people, communities, Moves, and Stories.
-Bioregions itself also has historical model and migration dependencies on other
-Capabilities. Independently removing these Django apps remains future work.
+Bioregions and Challenges also have historical model and migration dependencies
+on other Capabilities. Independently removing these Django apps remains future work.
 
 ### Automated baseline tests
 

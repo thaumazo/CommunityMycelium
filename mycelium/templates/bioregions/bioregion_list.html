@@ -88,6 +88,7 @@
 
                       <!-- Status indicators -->
                       <div class="flex flex-wrap items-center gap-2 mt-1">
+                        {% if challenges_active %}
                         {% if bioregion.challenges.exists %}
                           <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-orange-100 text-orange-800" title="Has challenges">
                             ⚡ Challenges
@@ -96,6 +97,7 @@
                           <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-400" title="No challenges entered">
                             ⚡ Challenges
                           </span>
+                        {% endif %}
                         {% endif %}
 
                         {% if bioregion.latitude and bioregion.longitude and bioregion.radius_km %}

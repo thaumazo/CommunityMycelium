@@ -8,7 +8,7 @@ from django.http import JsonResponse
 from django.http import Http404
 from django.db.models import Q
 from django.db import transaction
-from apps.core.activation import inactive_targets, is_bioregions_active, is_capitals_active, is_locations_active, without_inactive_targets
+from apps.core.activation import inactive_targets, is_bioregions_active, is_capitals_active, is_challenges_active, is_locations_active, without_inactive_targets
 from apps.acl.utils import get_permitted_objects, get_permitted_object, is_permitted
 from apps.utils.pagination import paginate_queryset
 from apps.utils.form_tokens import get_form_token, validate_form_token
@@ -95,6 +95,8 @@ def _attachment_type_config():
     }
     if not is_bioregions_active():
         del config["bioregion"]
+    if not is_challenges_active():
+        del config["challenge"]
     if not is_capitals_active():
         del config["capital"]
     if not is_locations_active():

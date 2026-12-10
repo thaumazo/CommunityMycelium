@@ -17,7 +17,8 @@ LOCATION_TARGETS = {
     ("locations", "locationcapital"),
 }
 BIOREGION_TARGETS = {("bioregions", "bioregion")}
-MANAGED_CAPABILITIES = frozenset({"capitals", "locations", "bioregions"})
+CHALLENGE_TARGETS = {("challenges", "challenge")}
+MANAGED_CAPABILITIES = frozenset({"capitals", "locations", "bioregions", "challenges"})
 
 
 def is_capability_active(capability_id):
@@ -39,6 +40,10 @@ def is_bioregions_active():
     return is_capability_active("bioregions")
 
 
+def is_challenges_active():
+    return is_capability_active("challenges")
+
+
 def managed_capability_states():
     stored = dict(
         CapabilityState.objects.filter(capability_id__in=MANAGED_CAPABILITIES)
@@ -56,6 +61,8 @@ def inactive_targets():
         targets.update(LOCATION_TARGETS)
     if not states["bioregions"]:
         targets.update(BIOREGION_TARGETS)
+    if not states["challenges"]:
+        targets.update(CHALLENGE_TARGETS)
     return targets
 
 
@@ -83,6 +90,7 @@ def capability_required(capability_id):
 capitals_required = capability_required("capitals")
 locations_required = capability_required("locations")
 bioregions_required = capability_required("bioregions")
+challenges_required = capability_required("challenges")
 
 
 def capability_context(request):
@@ -91,4 +99,5 @@ def capability_context(request):
         "capitals_active": states["capitals"],
         "locations_active": states["locations"],
         "bioregions_active": states["bioregions"],
+        "challenges_active": states["challenges"],
     }

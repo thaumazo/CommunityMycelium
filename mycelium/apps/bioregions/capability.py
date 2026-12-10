@@ -29,7 +29,7 @@ CAPABILITY = Capability(
         CapabilityIntegration(
             target="challenges",
             description="Challenges can be associated with Bioregions.",
-            current_state="Currently coupled: Challenge models, migrations and visibility rules reference Bioregions.",
+            current_state="Currently coupled: Challenge models, migrations and visibility rules reference Bioregions. The integration requires both Capabilities to be active.",
         ),
         CapabilityIntegration(
             target="stories",

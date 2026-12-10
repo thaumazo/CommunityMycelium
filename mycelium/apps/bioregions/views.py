@@ -12,7 +12,7 @@ from django.http import HttpResponse
 from django.core.cache import caches
 from django.conf import settings
 from apps.acl.utils import get_permitted_objects, get_permitted_object, is_permitted
-from apps.core.activation import is_locations_active
+from apps.core.activation import is_challenges_active, is_locations_active
 from .models import Bioregion
 from .forms import BioregionForm
 from django.core.exceptions import PermissionDenied
@@ -355,7 +355,11 @@ def bioregion_detail_view(request, pk):
         bioregion_story_count = bioregion_stories.count()
         bioregion_stories_preview = bioregion_stories[:3]
     
-    challenge_import_schema = json.dumps(_bioregion_challenge_import_schema_for(bioregion), indent=2)
+    challenges_active = is_challenges_active()
+    challenge_import_schema = (
+        json.dumps(_bioregion_challenge_import_schema_for(bioregion), indent=2)
+        if challenges_active else None
+    )
 
     map_locations = []
     visible_locations_by_id = {}
@@ -486,6 +490,8 @@ def bioregion_detail_view(request, pk):
 
     active_tab = (request.GET.get("tab") or request.POST.get("active_tab") or "details").strip().lower()
     if active_tab == "locations" and not locations_active:
+        active_tab = "details"
+    if active_tab == "challenges" and not challenges_active:
         active_tab = "details"
 
     return render(request, "bioregions/bioregion_detail.html", {
