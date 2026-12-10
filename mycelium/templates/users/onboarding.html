@@ -231,11 +231,11 @@
                   <div>
                     <div class="inline-flex items-center justify-center h-10 w-10 rounded-full bg-indigo-100 text-indigo-700 font-bold mb-3">1</div>
                     <h3 class="text-lg font-bold text-gray-900">Explore</h3>
-                    <p class="mt-2 text-sm text-gray-600">A Move where you favourite (bookmark) at least one person, one community, and one Move.</p>
+                    <p class="mt-2 text-sm text-gray-600">{% if bookmarks_active %}A Move where you favourite (bookmark) at least one person, one community, and one Move.{% else %}A Move where you explore a person, a community, and a Move.{% endif %}</p>
                     <ul class="mt-3 space-y-1.5 text-xs text-gray-600 list-disc list-inside">
-                      <li>Favourite 1 person</li>
-                      <li>Favourite 1 community</li>
-                      <li>Favourite 1 Move</li>
+                      <li>{% if bookmarks_active %}Favourite{% else %}Explore{% endif %} 1 person</li>
+                      <li>{% if bookmarks_active %}Favourite{% else %}Explore{% endif %} 1 community</li>
+                      <li>{% if bookmarks_active %}Favourite{% else %}Explore{% endif %} 1 Move</li>
                     </ul>
                   </div>
                   <button type="submit" name="action_finish" value="explore" class="mt-5 w-full rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-500 cursor-pointer">Choose "Explore" &amp; Complete</button>

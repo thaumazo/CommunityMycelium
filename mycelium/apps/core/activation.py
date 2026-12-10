@@ -25,7 +25,7 @@ FACET_TARGETS = {
 STORY_TARGETS = {("stories", "story")}
 SOCIAL_ROLE_TARGETS = {("socialroles", "socialrole"), ("socialroles", "usersocialrole")}
 PITFALL_TARGETS = {("maladaptives", "maladaptive"), ("maladaptives", "usermaladaptive")}
-MANAGED_CAPABILITIES = frozenset({"capitals", "locations", "bioregions", "challenges", "metacrisis_facets", "stories", "social_roles", "pitfalls"})
+MANAGED_CAPABILITIES = frozenset({"capitals", "locations", "bioregions", "challenges", "metacrisis_facets", "stories", "social_roles", "pitfalls", "bookmarks"})
 
 
 def is_capability_active(capability_id):
@@ -65,6 +65,10 @@ def is_social_roles_active():
 
 def is_pitfalls_active():
     return is_capability_active("pitfalls")
+
+
+def is_bookmarks_active():
+    return is_capability_active("bookmarks")
 
 
 def managed_capability_states():
@@ -126,6 +130,7 @@ metacrisis_facets_required = capability_required("metacrisis_facets")
 stories_required = capability_required("stories")
 social_roles_required = capability_required("social_roles")
 pitfalls_required = capability_required("pitfalls")
+bookmarks_required = capability_required("bookmarks")
 
 
 def capability_context(request):
@@ -139,4 +144,5 @@ def capability_context(request):
         "stories_active": states["stories"],
         "social_roles_active": states["social_roles"],
         "pitfalls_active": states["pitfalls"],
+        "bookmarks_active": states["bookmarks"],
     }

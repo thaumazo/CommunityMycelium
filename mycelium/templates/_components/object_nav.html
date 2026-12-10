@@ -8,6 +8,7 @@
         {% object_content_type object as object_content_type %}
         {% can request.user 'view' object as check %}
         {% if check and object_content_type %}
+          {% if bookmarks_active %}
           {% bookmark_state request.user object as is_bookmarked %}
           {% url 'bookmark_toggle' object_content_type.app_label object_content_type.model object.pk as bookmark_toggle_url %}
           <form method="post" action="{{ bookmark_toggle_url }}" class="shrink-0">
@@ -22,6 +23,7 @@
               <span>{% if is_bookmarked %}Favourited{% else %}Favourite{% endif %}</span>
             </button>
           </form>
+          {% endif %}
           <a href="{% url object_content_type.model|add:'_detail' object.pk %}"
             class="shrink-0 px-3 py-2 text-sm font-medium rounded-full {% if request.resolver_match.url_name == object_content_type.model|add:'_detail' %}
              bg-indigo-100 text-indigo-700

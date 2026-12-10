@@ -6,7 +6,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.bioregions.models import Bioregion
-from apps.core.activation import is_bioregions_active, is_metacrisis_facets_active, is_pitfalls_active, is_social_roles_active, is_stories_active
+from apps.core.activation import is_bioregions_active, is_bookmarks_active, is_metacrisis_facets_active, is_pitfalls_active, is_social_roles_active, is_stories_active
 from apps.commons.models import Commons, CommonsApplication, CommonsInvite
 from apps.acl.utils import get_permitted_objects
 from apps.projects.models import Project
@@ -63,6 +63,17 @@ def _create_orientation_project(user, starter_choice="explore"):
             ],
         ),
     }
+
+    if not is_bookmarks_active():
+        choices_info["explore"] = (
+            "Orientation Move: Explore the Network",
+            "A starting Move where you explore a person, a community, and a Move.",
+            [
+                (1, "Explore a person's profile", "Find a person in the directory and read their profile."),
+                (2, "Explore a community", "Browse a community that interests you."),
+                (3, "Explore a Move", "Explore a Move that interests you."),
+            ],
+        )
 
     if not is_metacrisis_facets_active():
         choices_info["reflect"] = (

@@ -11,7 +11,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
 from apps.acl.utils import get_permitted_objects, get_permitted_object, is_permitted
 from apps.bookmarks.models import Bookmark
-from apps.core.activation import capitals_required, is_capitals_active, is_locations_active, is_stories_active, stories_required
+from apps.core.activation import capitals_required, is_bookmarks_active, is_capitals_active, is_locations_active, is_stories_active, stories_required
 from .models import MoveStep, Project, ProjectCapitalIn, ProjectCapitalOut
 from .forms import MoveStepForm, ProjectForm
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -227,7 +227,7 @@ def project_list_view(request):
         projects = projects.order_by("title")
     
     # Float bookmarked projects to the top
-    if request.user.is_authenticated:
+    if request.user.is_authenticated and is_bookmarks_active():
         project_content_type = ContentType.objects.get_for_model(Project)
         bookmarked_ids = set(
             Bookmark.objects.filter(

@@ -113,7 +113,7 @@ are not checked. This is not an installer.
 
 Staff can view the partial catalog at `/core/capabilities/` or via the mobile
 navigation menu. Superusers can activate or deactivate Capitals, Locations,
-Bioregions, Challenges, Metacrisis Facets, Stories, Social Roles, and Pitfalls there; all are active by default for existing installations. Deactivation hides
+Bioregions, Challenges, Metacrisis Facets, Stories, Social Roles, Pitfalls, and Bookmarks there; all are active by default for existing installations. Deactivation hides
 Capitals pages,
 Location and Move fields, Story connections, and favourites without deleting
 their data, and reactivation restores them. Deactivating Locations similarly
@@ -156,6 +156,11 @@ are rejected while inactive. Existing selections, relationship IDs, permissions,
 progress, and Story attachments are retained. Orientation remains available and
 its Reflect Move uses a lesson-based Story instead. Stories and Pitfalls can be
 activated independently.
+Deactivating Bookmarks hides favourite controls and routes and disables
+favourite-first sorting. Existing favourites are retained for reactivation.
+Orientation's Explore Move uses browsing steps while Bookmarks is inactive;
+existing Moves are not changed. Bookmarks and Stories can be activated
+independently.
 Stories can also connect to a person's individual Social Role, Metacrisis Facet,
 or Pitfall from their character page or the Story connection chooser. These
 connections require permission to view and change that relationship; their

@@ -6,6 +6,7 @@ from apps.metacrisis_facets.capability import CAPABILITY as METACRISIS_FACETS
 from apps.stories.capability import CAPABILITY as STORIES
 from apps.socialroles.capability import CAPABILITY as SOCIAL_ROLES
 from apps.maladaptives.capability import CAPABILITY as PITFALLS
+from apps.bookmarks.capability import CAPABILITY as BOOKMARKS
 
 
-CAPABILITIES = (CAPITALS, LOCATIONS, BIOREGIONS, CHALLENGES, METACRISIS_FACETS, STORIES, SOCIAL_ROLES, PITFALLS)
+CAPABILITIES = (CAPITALS, LOCATIONS, BIOREGIONS, CHALLENGES, METACRISIS_FACETS, STORIES, SOCIAL_ROLES, PITFALLS, BOOKMARKS)

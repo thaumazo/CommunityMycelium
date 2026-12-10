@@ -2,7 +2,7 @@ from django.contrib.auth import authenticate, login, logout, get_user_model
 from django.shortcuts import get_object_or_404, render, redirect
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from apps.core.activation import is_locations_active, is_metacrisis_facets_active, is_pitfalls_active, is_social_roles_active, is_stories_active
+from apps.core.activation import is_bookmarks_active, is_locations_active, is_metacrisis_facets_active, is_pitfalls_active, is_social_roles_active, is_stories_active
 from django.core.exceptions import PermissionDenied
 from django.contrib.contenttypes.models import ContentType
 from ..forms import LoginForm, RegisterForm, UserForm, UserPermissionForm
@@ -151,7 +151,7 @@ def user_list_view(request):
     users = users.distinct().order_by('full_name')
 
     # Float bookmarked users to the top
-    if request.user.is_authenticated:
+    if request.user.is_authenticated and is_bookmarks_active():
         user_content_type = ContentType.objects.get_for_model(User)
         bookmarked_ids = set(
             Bookmark.objects.filter(

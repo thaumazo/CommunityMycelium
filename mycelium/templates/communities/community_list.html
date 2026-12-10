@@ -24,9 +24,9 @@
       <div class="bg-white shadow overflow-hidden sm:rounded-md">
         <ul class="divide-y divide-gray-200">
           {% for community in communities %}
-            {% bookmark_state request.user community as is_bookmarked %}
-            <li class="hover:bg-gray-50 transition-colors duration-150 {% if is_bookmarked %}border-l-4 border-amber-400{% endif %}">
-              <div class="px-4 py-4 sm:px-6{% if is_bookmarked %} bg-amber-50{% endif %}">
+            {% if bookmarks_active %}{% bookmark_state request.user community as is_bookmarked %}{% endif %}
+            <li class="hover:bg-gray-50 transition-colors duration-150 {% if bookmarks_active and is_bookmarked %}border-l-4 border-amber-400{% endif %}">
+              <div class="px-4 py-4 sm:px-6{% if bookmarks_active and is_bookmarked %} bg-amber-50{% endif %}">
                 <div class="flex items-start gap-4">
                   <!-- Community Icon/Picture -->
                   <div class="shrink-0">
@@ -71,7 +71,7 @@
 
                     <!-- Community Controls -->
                     <div class="flex items-center gap-2">
-                      {% if request.user.is_authenticated %}
+                      {% if request.user.is_authenticated and bookmarks_active %}
                         {% bookmark_state request.user community as is_bookmarked %}
                         {% object_content_type community as ct %}
                         <form method="post" action="{% url 'bookmark_toggle' ct.app_label ct.model community.pk %}">

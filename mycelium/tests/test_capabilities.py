@@ -43,6 +43,148 @@ from apps.users.forms import UserForm
 from apps.users.models import BioregionRequest, UserInvite
 
 
+class BookmarksActivationTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        User = get_user_model()
+        cls.admin = User.objects.create_superuser(
+            username="bookmark-admin", email="bookmarks@example.com", password="test-password", full_name="M Admin"
+        )
+        cls.staff = User.objects.create_user(username="bookmark-staff", is_staff=True)
+        cls.person_a = User.objects.create_user(username="person-a", full_name="A Person")
+        cls.person_z = User.objects.create_user(username="person-z", full_name="Z Person")
+        cls.community_a = Community.objects.create(title="A Community", created_by=cls.admin)
+        cls.community_z = Community.objects.create(title="Z Community", created_by=cls.admin)
+        cls.move_a = Project.objects.create(title="A Move", created_by=cls.admin)
+        cls.move_z = Project.objects.create(title="Z Move", created_by=cls.admin)
+        cls.story = Story.objects.create(title="Bookmarked Story", created_by=cls.admin)
+        cls.bookmarks = []
+        for obj in (cls.person_z, cls.community_z, cls.move_z, cls.story):
+            cls.bookmarks.append(Bookmark.objects.create(
+                user=cls.admin, content_type=ContentType.objects.get_for_model(obj), object_id=obj.pk,
+            ))
+
+    def set_active(self, capability, active):
+        CapabilityState.objects.update_or_create(capability_id=capability, defaults={"active": active})
+
+    def test_staff_catalog_and_superuser_activation(self):
+        self.client.force_login(self.staff)
+        entry = next(item for item in self.client.get(reverse("core:capability_list")).context["capabilities"]
+                     if item["capability"].id == "bookmarks")
+        self.assertTrue(entry["managed"])
+        self.assertTrue(entry["active"])
+        url = reverse("core:capability_activation", args=["bookmarks"])
+        self.assertEqual(self.client.post(url, {"action": "deactivate"}).status_code, 403)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.post(url, {"action": "deactivate"}).status_code, 302)
+        self.assertFalse(CapabilityState.objects.get(capability_id="bookmarks").active)
+        self.assertEqual(self.client.post(url, {"action": "activate"}).status_code, 302)
+        self.assertTrue(CapabilityState.objects.get(capability_id="bookmarks").active)
+
+    def test_routes_controls_sorting_and_bookmarks_are_restored(self):
+        self.client.force_login(self.admin)
+        targets = (
+            ("user_list", "users", self.person_a, self.person_z),
+            ("community_list", "communities", self.community_a, self.community_z),
+            ("move_list", "projects", self.move_a, self.move_z),
+        )
+        for route, context_key, first, favourite in targets:
+            page = self.client.get(reverse(route))
+            items = list(page.context[context_key])
+            self.assertLess(items.index(favourite), items.index(first))
+            self.assertContains(page, 'aria-label="Remove favourite"')
+        detail_url = reverse("community_detail", args=[self.community_z.pk])
+        self.assertContains(self.client.get(detail_url), "Favourited")
+
+        self.set_active("bookmarks", False)
+        self.assertEqual(self.client.get(reverse("bookmark_list")).status_code, 404)
+        toggle_url = reverse("bookmark_toggle", args=["communities", "community", self.community_z.pk])
+        self.assertEqual(self.client.get(toggle_url).status_code, 404)
+        self.assertEqual(self.client.post(toggle_url).status_code, 404)
+        new_toggle_url = reverse("bookmark_toggle", args=["communities", "community", self.community_a.pk])
+        self.assertEqual(self.client.post(new_toggle_url).status_code, 404)
+        self.assertFalse(Bookmark.objects.filter(
+            user=self.admin, content_type=ContentType.objects.get_for_model(self.community_a),
+            object_id=self.community_a.pk,
+        ).exists())
+        for route, context_key, first, favourite in targets:
+            page = self.client.get(reverse(route))
+            items = list(page.context[context_key])
+            self.assertLess(items.index(first), items.index(favourite))
+            self.assertNotContains(page, 'aria-label="Remove favourite"')
+            self.assertNotContains(page, 'aria-label="Add favourite"')
+            self.assertNotContains(page, "bg-amber-50")
+        detail = self.client.get(detail_url)
+        self.assertNotContains(detail, "Favourited")
+        self.assertNotContains(detail, "Favourite</span>")
+        self.assertContains(detail, "Details")
+        self.assertTrue(all(Bookmark.objects.filter(pk=item.pk).exists() for item in self.bookmarks))
+
+        self.set_active("bookmarks", True)
+        self.assertContains(self.client.get(reverse("bookmark_list")), self.story.title)
+        for route, context_key, first, favourite in targets:
+            page = self.client.get(reverse(route))
+            items = list(page.context[context_key])
+            self.assertLess(items.index(favourite), items.index(first))
+            self.assertContains(page, 'aria-label="Remove favourite"')
+        self.assertContains(self.client.get(detail_url), "Favourited")
+        self.assertEqual(self.client.post(toggle_url).status_code, 302)
+        self.assertFalse(Bookmark.objects.filter(pk=self.bookmarks[1].pk).exists())
+        self.assertEqual(self.client.post(toggle_url).status_code, 302)
+        self.assertTrue(Bookmark.objects.filter(
+            user=self.admin, content_type=ContentType.objects.get_for_model(self.community_z),
+            object_id=self.community_z.pk,
+        ).exists())
+
+    def test_bookmarks_and_stories_switch_independently(self):
+        self.client.force_login(self.admin)
+        toggle = reverse("bookmark_toggle", args=["stories", "story", self.story.pk])
+        for bookmarks, stories in ((True, True), (False, True), (True, False), (False, False), (True, True)):
+            with self.subTest(bookmarks=bookmarks, stories=stories):
+                self.set_active("bookmarks", bookmarks)
+                self.set_active("stories", stories)
+                self.assertEqual(self.client.get(reverse("story_detail", args=[self.story.pk])).status_code, 200 if stories else 404)
+                page = self.client.get(reverse("bookmark_list"))
+                self.assertEqual(page.status_code, 200 if bookmarks else 404)
+                if bookmarks:
+                    self.assertEqual(self.story.title in page.content.decode(), stories)
+                if not (bookmarks and stories):
+                    self.assertEqual(self.client.post(toggle).status_code, 404)
+                self.assertTrue(Bookmark.objects.filter(pk=self.bookmarks[-1].pk).exists())
+
+    def test_inactive_explore_creates_browsing_steps_without_rewriting_existing_moves(self):
+        from apps.users.views.onboarding import _create_orientation_project
+
+        existing = _create_orientation_project(self.admin, "explore")
+        before = list(existing.steps.order_by("order").values_list("pk", "title", "description"))
+        self.assertEqual([step[1] for step in before], [
+            "Favourite at least one person", "Favourite at least one community", "Favourite at least one Move",
+        ])
+        user = get_user_model().objects.create_user(
+            username="new-orientation", onboarding_status=get_user_model().ONBOARDING_IN_PROGRESS,
+            onboarding_skipped_sections=["character", "metacrisis"],
+        )
+        self.client.force_login(user)
+        self.set_active("bookmarks", False)
+        self.set_active("stories", False)
+        page = self.client.get(reverse("onboarding"))
+        self.assertContains(page, "Explore 1 person")
+        self.assertNotContains(page, "Favourite 1 person")
+        self.assertNotContains(page, 'value="reflect"')
+        self.assertEqual(self.client.post(reverse("onboarding"), {"action_finish": "explore"}).status_code, 302)
+        user.refresh_from_db()
+        self.assertEqual(user.onboarding_status, user.ONBOARDING_COMPLETED)
+        move = Project.objects.get(orientation_user=user)
+        self.assertEqual(list(move.steps.order_by("order").values_list("title", flat=True)), [
+            "Explore a person's profile", "Explore a community", "Explore a Move",
+        ])
+        self.assertEqual(list(existing.steps.order_by("order").values_list("pk", "title", "description")), before)
+        self.set_active("bookmarks", True)
+        self.assertEqual(list(move.steps.order_by("order").values_list("title", flat=True)), [
+            "Explore a person's profile", "Explore a community", "Explore a Move",
+        ])
+
+
 class StoriesActivationTests(TestCase):
     @classmethod
     def setUpTestData(cls):
