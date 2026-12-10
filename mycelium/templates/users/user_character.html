@@ -54,7 +54,7 @@
               </div>
             {% endif %}
             
-            <!-- Social Roles Section -->
+            {% if social_roles_active %}<!-- Social Roles Section -->
             <div class="bg-white rounded-lg border-2 border-amber-700 p-4 shadow-md">
               <h2 class="text-xl font-bold text-amber-900 mb-4 border-b-2 border-amber-300 pb-2">Social Roles</h2>
               <div class="space-y-6">
@@ -119,6 +119,7 @@
               </div>
             </div>
 
+            {% endif %}
             {% if metacrisis_facets_active %}<!-- Metacrisis Facets Section -->
             <div class="bg-white rounded-lg border-2 border-amber-700 p-4 shadow-md">
               <h2 class="text-xl font-bold text-amber-900 mb-4 border-b-2 border-amber-300 pb-2">Metacrisis Facets</h2>

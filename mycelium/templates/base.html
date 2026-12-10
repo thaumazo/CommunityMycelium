@@ -303,12 +303,12 @@
                   <span class="flex-1 ms-3 whitespace-nowrap">Resolutions</span>
                 </a>
               </li>
-              <li>
+              {% if social_roles_active %}<li>
                 <a href="{% url 'socialrole_list' %}" class="{% active_class 'socialrole_*' 'bg-gray-200' %} flex items-center p-2 text-gray-900 rounded-lg hover:bg-gray-100">
                   {% include '_icons/socialroles.html' %}
                   <span class="flex-1 ms-3 whitespace-nowrap">Social Change Roles</span>
                 </a>
-              </li>
+              </li>{% endif %}
               <li>
                 <a href="{% url 'maladaptive_list' %}" class="{% active_class 'maladaptive_*' 'bg-gray-200' %} flex items-center p-2 text-gray-900 rounded-lg hover:bg-gray-100">
                   {% include '_icons/maladaptives.html' %}

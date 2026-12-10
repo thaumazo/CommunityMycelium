@@ -21,6 +21,9 @@
 
             <form method="post" enctype="multipart/form-data" class="space-y-6">
               {% csrf_token %}
+              {% if form.non_field_errors %}
+                <div class="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-red-700">{{ form.non_field_errors }}</div>
+              {% endif %}
 
               <div class="mt-6">
                 <div class="tabs-container">
@@ -28,7 +31,7 @@
                     <li class="tab active" data-tab="account">Account</li>
                     <li class="tab" data-tab="settings">Settings</li>
                     <li class="tab" data-tab="connections">Connections</li>
-                    <li class="tab" data-tab="character">Character Class</li>
+                    {% if social_roles_active %}<li class="tab" data-tab="character">Character Class</li>{% endif %}
                     <li class="tab" data-tab="pitfalls">Pitfalls</li>
                     {% if metacrisis_facets_active %}<li class="tab" data-tab="metacrisis">Metacrisis</li>{% endif %}
                     <li class="tab" data-tab="deck">Deck</li>
@@ -369,7 +372,7 @@
                   </div>
                 </div>
 
-                <!-- Character Class Tab -->
+                {% if social_roles_active %}<!-- Character Class Tab -->
                 <div class="tab-content hidden" id="character">
                   <div class="space-y-4">
                     <div>
@@ -403,7 +406,7 @@
                   </div>
                 </div>
 
-                <!-- Pitfalls Tab -->
+                {% endif %}<!-- Pitfalls Tab -->
                 <div class="tab-content hidden" id="pitfalls">
                   <div class="space-y-4">
                     <div>

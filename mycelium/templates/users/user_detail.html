@@ -43,7 +43,7 @@
                   <li class="tab {% if active_tab == 'projects' %}active{% endif %}" data-tab="projects">Moves</li>
                   <li class="tab {% if active_tab == 'organizations' %}active{% endif %}" data-tab="organizations">Organizations</li>
                   {% if locations_active %}<li class="tab {% if active_tab == 'locations' %}active{% endif %}" data-tab="locations">Locations <span class="ml-1 inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-xs">{{ user_location_count }}</span></li>{% endif %}
-                  <li class="tab {% if active_tab == 'character' %}active{% endif %}" data-tab="character">Character Class</li>
+                  {% if social_roles_active %}<li class="tab {% if active_tab == 'character' %}active{% endif %}" data-tab="character">Character Class</li>{% endif %}
                   <li class="tab {% if active_tab == 'pitfalls' %}active{% endif %}" data-tab="pitfalls">Pitfalls</li>
                   {% if metacrisis_facets_active %}<li class="tab {% if active_tab == 'metacrisis' %}active{% endif %}" data-tab="metacrisis">Metacrisis</li>{% endif %}
                 </ul>
@@ -431,7 +431,7 @@
               </div>
               {% endif %}
 
-              <!-- Character Class Tab -->
+              {% if social_roles_active %}<!-- Character Class Tab -->
               <div class="tab-content hidden" id="character">
                 <div class="py-4">
                   <h3 class="text-sm font-medium text-gray-500 mb-4">Social Roles</h3>
@@ -463,7 +463,7 @@
                 </div>
               </div>
 
-              <!-- Pitfalls Tab -->
+              {% endif %}<!-- Pitfalls Tab -->
               <div class="tab-content hidden" id="pitfalls">
                 <div class="py-4">
                   <h3 class="text-sm font-medium text-gray-500 mb-4">Maladaptive Schemas</h3>

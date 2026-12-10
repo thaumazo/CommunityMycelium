@@ -189,6 +189,191 @@ class StoriesActivationTests(TestCase):
                     content_type=ContentType.objects.get_for_model(self.relation)).exists())
 
 
+class SocialRolesActivationTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        User = get_user_model()
+        cls.admin = User.objects.create_superuser(
+            username="role-admin", email="role@example.com", password="test-password", full_name="Role Admin"
+        )
+        cls.staff = User.objects.create_user(username="role-staff", is_staff=True)
+        cls.role = Socialrole.objects.create(title="Community Weaver", image_path="weaver.png")
+        cls.relation = UserSocialrole.objects.create(user=cls.admin, socialrole=cls.role)
+        cls.story = Story.objects.create(title="A role story", created_by=cls.admin)
+        cls.attachment = StoryAttachment.objects.create(
+            story=cls.story, content_type=ContentType.objects.get_for_model(cls.relation),
+            object_id=cls.relation.pk, attachment_context="role context",
+        )
+        cls.bookmark = Bookmark.objects.create(
+            user=cls.admin, content_type=ContentType.objects.get_for_model(cls.role), object_id=cls.role.pk
+        )
+        cls.permission = ObjectPermission.objects.create(
+            user=cls.staff, content_type=ContentType.objects.get_for_model(cls.relation),
+            object_id=cls.relation.pk, action="view",
+        )
+
+    def set_active(self, capability, active):
+        CapabilityState.objects.update_or_create(capability_id=capability, defaults={"active": active})
+
+    def test_staff_catalog_and_superuser_activation(self):
+        url = reverse("core:capability_activation", args=["social_roles"])
+        self.client.force_login(self.staff)
+        entry = next(item for item in self.client.get(reverse("core:capability_list")).context["capabilities"]
+                     if item["capability"].id == "social_roles")
+        self.assertTrue(entry["managed"])
+        self.assertTrue(entry["active"])
+        self.assertTrue(any(item["source"] == "stories" for item in entry["integrated_by"]))
+        self.assertEqual(self.client.post(url, {"action": "deactivate"}).status_code, 403)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.post(url, {"action": "deactivate"}).status_code, 302)
+        self.assertFalse(CapabilityState.objects.get(capability_id="social_roles").active)
+        self.assertEqual(self.client.post(url, {"action": "activate"}).status_code, 302)
+        self.assertTrue(CapabilityState.objects.get(capability_id="social_roles").active)
+
+    def test_routes_profile_forms_api_and_bookmarks_preserve_relationships(self):
+        self.client.force_login(self.admin)
+        self.set_active("social_roles", False)
+        for route in ("socialrole_list", "socialrole_create"):
+            self.assertEqual(self.client.get(reverse(route)).status_code, 404)
+        for route in ("socialrole_detail", "socialrole_edit", "socialrole_delete"):
+            self.assertEqual(self.client.get(reverse(route, args=[self.role.pk])).status_code, 404)
+        for route, args in (
+            ("core:home", []), ("user_detail", [self.admin.pk]),
+            ("user_edit", [self.admin.pk]), ("user_character", [self.admin.pk]),
+        ):
+            page = self.client.get(reverse(route, args=args))
+            self.assertNotContains(page, self.role.title)
+            self.assertNotContains(page, reverse("socialrole_list"))
+        edit_page = self.client.get(reverse("user_edit", args=[self.admin.pk]))
+        self.assertNotIn("user_socialroles", edit_page.context["form"].fields)
+        form = UserForm(
+            {"username": self.admin.username, "email": self.admin.email, "full_name": "Updated"},
+            instance=self.admin, current_user=self.admin,
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save()
+        self.assertTrue(UserSocialrole.objects.filter(pk=self.relation.pk).exists())
+        response = self.client.post(reverse("user_edit", args=[self.admin.pk]), {
+            "username": self.admin.username, "email": self.admin.email,
+            "full_name": "Must not save", "user_socialroles": self.role.pk,
+        })
+        self.assertContains(response, "Social Roles is inactive")
+        self.admin.refresh_from_db()
+        self.assertEqual(self.admin.full_name, "Updated")
+        serializer = UserSerializer(self.admin, data={"full_name": "API update"}, partial=True)
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        serializer.save()
+        self.assertNotIn("user_socialroles", serializer.fields)
+        for value in ([], [self.role.pk], None):
+            serializer = UserSerializer(self.admin, data={"user_socialroles": value}, partial=True)
+            self.assertFalse(serializer.is_valid())
+            self.assertIn("user_socialroles", serializer.errors)
+        api = APIClient()
+        api.force_authenticate(self.admin)
+        self.assertNotIn("user_socialroles", api.get(reverse("api_user_me")).data)
+        response = api.patch(reverse("user-detail", args=[self.admin.pk]), {"user_socialroles": []}, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("user_socialroles", response.data)
+        self.assertTrue(UserSocialrole.objects.filter(pk=self.relation.pk).exists())
+        self.assertNotContains(self.client.get(reverse("bookmark_list")), self.role.title)
+        self.assertEqual(self.client.post(reverse("bookmark_toggle", args=["socialroles", "socialrole", self.role.pk])).status_code, 404)
+        self.assertTrue(Bookmark.objects.filter(pk=self.bookmark.pk).exists())
+        self.assertTrue(ObjectPermission.objects.filter(pk=self.permission.pk).exists())
+        self.set_active("social_roles", True)
+        self.assertContains(self.client.get(reverse("user_detail", args=[self.admin.pk])), self.role.title)
+        self.assertContains(self.client.get(reverse("bookmark_list")), self.role.title)
+        self.assertIn("user_socialroles", UserSerializer(self.admin).fields)
+
+    def test_story_attachment_is_hidden_and_preserved_across_edits(self):
+        self.client.force_login(self.admin)
+        self.set_active("social_roles", False)
+        self.assertNotContains(self.client.get(reverse("story_detail", args=[self.story.pk])), self.role.title)
+        self.assertNotContains(self.client.get(reverse("story_edit", args=[self.story.pk])), 'value="user_socialrole"')
+        self.assertEqual(self.client.get(reverse("story_attachment_options"), {"type": "user_socialrole"}).json()["results"], [])
+        self.assertEqual(self.client.get(reverse("story_create"), {
+            "attach_to_type": "socialroles.usersocialrole", "attach_to_id": self.relation.pk,
+        }).status_code, 404)
+        self.assertEqual(self.client.get(reverse("story_list"), {
+            "attached_to": f"socialroles.usersocialrole:{self.relation.pk}",
+        }).status_code, 404)
+        response = self.client.post(reverse("story_edit", args=[self.story.pk]), {
+            "title": "Rejected", "created_by": self.admin.pk, "time_precision": "none",
+            "attachment_targets": f"socialroles.usersocialrole:{self.relation.pk}",
+        })
+        self.assertContains(response, "Capability is inactive")
+        self.story.refresh_from_db()
+        self.assertEqual(self.story.title, "A role story")
+        self.assertEqual(self.client.post(reverse("story_edit", args=[self.story.pk]), {
+            "title": "Edited story", "created_by": self.admin.pk, "time_precision": "none", "attachment_targets": "",
+        }).status_code, 302)
+        self.attachment.refresh_from_db()
+        self.assertEqual(self.attachment.attachment_context, "role context")
+        self.set_active("social_roles", True)
+        self.assertContains(self.client.get(reverse("story_detail", args=[self.story.pk])), self.role.title)
+        self.assertContains(self.client.get(reverse("user_character", args=[self.admin.pk])), "Edited story")
+
+    def test_onboarding_skips_role_section_and_preserves_progress(self):
+        self.client.force_login(self.admin)
+        self.admin.onboarding_status = self.admin.ONBOARDING_IN_PROGRESS
+        self.admin.onboarding_step = "character"
+        self.admin.onboarding_completed_sections = ["character"]
+        self.admin.onboarding_skipped_sections = ["metacrisis"]
+        self.admin.save()
+        self.set_active("social_roles", False)
+        page = self.client.get(reverse("onboarding"))
+        self.assertEqual(page.context["current_section"], "metacrisis")
+        self.assertNotContains(page, 'data-tab="character"')
+        self.assertNotContains(page, 'name="user_socialroles"')
+        self.assertContains(page, "Story about how you contribute")
+        self.assertEqual(self.client.post(reverse("onboarding"), {"action_save": "character"}).status_code, 302)
+        self.admin.refresh_from_db()
+        self.assertEqual(self.admin.onboarding_step, "character")
+        self.assertEqual(self.client.post(reverse("onboarding"), {"action_finish": "reflect"}).status_code, 302)
+        self.admin.refresh_from_db()
+        self.assertEqual(self.admin.onboarding_status, self.admin.ONBOARDING_COMPLETED)
+        self.assertIn("character", self.admin.onboarding_completed_sections)
+        self.assertTrue(UserSocialrole.objects.filter(pk=self.relation.pk).exists())
+        move = Project.objects.get(orientation_user=self.admin)
+        self.assertEqual(move.steps.order_by("order")[1].title, "Write a story about how you contribute")
+
+    def test_onboarding_with_roles_and_facets_inactive_preserves_both(self):
+        facet = Metacrisis_facet.objects.create(title="Orientation facet")
+        self.admin.user_metacrisis_facets.add(facet)
+        self.admin.onboarding_status = self.admin.ONBOARDING_IN_PROGRESS
+        self.admin.onboarding_step = "character"
+        self.admin.onboarding_completed_sections = ["character", "metacrisis"]
+        self.admin.save()
+        self.client.force_login(self.admin)
+        self.set_active("social_roles", False)
+        self.set_active("metacrisis_facets", False)
+        page = self.client.get(reverse("onboarding"))
+        self.assertEqual(page.context["current_section"], "pitfalls")
+        self.assertContains(page, "Story about an experience")
+        self.assertContains(page, "Story about how you contribute")
+        self.assertEqual(self.client.post(reverse("onboarding"), {"action_finish": "reflect"}).status_code, 302)
+        self.admin.refresh_from_db()
+        self.assertIn("character", self.admin.onboarding_completed_sections)
+        self.assertIn("metacrisis", self.admin.onboarding_completed_sections)
+        self.assertTrue(UserSocialrole.objects.filter(pk=self.relation.pk).exists())
+        self.assertTrue(self.admin.user_metacrisis_facets.filter(pk=facet.pk).exists())
+        titles = list(Project.objects.get(orientation_user=self.admin).steps.order_by("order").values_list("title", flat=True))
+        self.assertEqual(titles[:2], ["Write a story about an experience", "Write a story about how you contribute"])
+
+    def test_stories_and_social_roles_switch_independently(self):
+        self.client.force_login(self.admin)
+        for stories, roles in ((True, True), (False, True), (True, False), (False, False), (True, True)):
+            with self.subTest(stories=stories, roles=roles):
+                self.set_active("stories", stories)
+                self.set_active("social_roles", roles)
+                self.assertEqual(self.client.get(reverse("story_detail", args=[self.story.pk])).status_code, 200 if stories else 404)
+                self.assertEqual(self.client.get(reverse("socialrole_list")).status_code, 200 if roles else 404)
+                character = self.client.get(reverse("user_character", args=[self.admin.pk])).content.decode()
+                self.assertEqual(self.role.title in character, roles)
+                self.assertEqual(self.story.title in character, roles and stories)
+                self.assertTrue(StoryAttachment.objects.filter(pk=self.attachment.pk).exists())
+                self.assertTrue(UserSocialrole.objects.filter(pk=self.relation.pk).exists())
+
+
 class CapabilityDependencyTests(SimpleTestCase):
     def test_resolves_required_dependencies_once_and_not_integrations(self):
         catalog = (

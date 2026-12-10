@@ -2,7 +2,7 @@ from django.contrib.auth import authenticate, login, logout, get_user_model
 from django.shortcuts import get_object_or_404, render, redirect
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from apps.core.activation import is_locations_active, is_metacrisis_facets_active, is_stories_active
+from apps.core.activation import is_locations_active, is_metacrisis_facets_active, is_social_roles_active, is_stories_active
 from django.core.exceptions import PermissionDenied
 from django.contrib.contenttypes.models import ContentType
 from ..forms import LoginForm, RegisterForm, UserForm, UserPermissionForm
@@ -291,6 +291,8 @@ def user_detail_view(request, pk):
         active_tab = "account"
     if active_tab == "metacrisis" and not is_metacrisis_facets_active():
         active_tab = "account"
+    if active_tab == "character" and not is_social_roles_active():
+        active_tab = "account"
     if active_tab == "stories" and not stories_active:
         active_tab = "account"
 
@@ -318,6 +320,8 @@ def user_edit_view(request, pk):
     # Get the user to edit
     user = get_permitted_object(request.user, "change", User, pk)
     active_tab = (request.POST.get("active_tab") or request.GET.get("tab") or "").strip()
+    if active_tab == "character" and not is_social_roles_active():
+        active_tab = "account"
     # If the request method is POST, update the user's details
     if request.method == "POST":
         # Update the user's details
@@ -438,6 +442,8 @@ def user_character_view(request, pk):
 
     # Get through model instances (user-specific relationships)
     user_socialroles = UserSocialrole.objects.filter(user=user_to_view).select_related('socialrole')
+    if not is_social_roles_active():
+        user_socialroles = user_socialroles.none()
     user_metacrisis_facets = UserMetacrisisFacet.objects.filter(user=user_to_view).select_related('metacrisis_facet')
     if not is_metacrisis_facets_active():
         user_metacrisis_facets = user_metacrisis_facets.none()

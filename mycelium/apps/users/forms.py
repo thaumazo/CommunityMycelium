@@ -6,6 +6,7 @@ from apps.users.utils import get_visible_user_queryset
 from apps.communities.models import Community
 from apps.relationships.models import Relationship
 from apps.socialroles.models import Socialrole
+from apps.socialroles.integration import SocialRoleFieldsMixin
 from apps.metacrisis_facets.models import Metacrisis_facet
 from apps.metacrisis_facets.integration import MetacrisisFacetFieldsMixin
 from apps.maladaptives.models import Maladaptive
@@ -93,7 +94,7 @@ class RegisterForm(forms.ModelForm):
 
         return user
 
-class OnboardingForm(MetacrisisFacetFieldsMixin, BioregionFieldsMixin, forms.ModelForm):
+class OnboardingForm(SocialRoleFieldsMixin, MetacrisisFacetFieldsMixin, BioregionFieldsMixin, forms.ModelForm):
     facet_fields = ("user_metacrisis_facets",)
     bioregion_fields = ("user_bioregions", "requested_bioregion_title", "requested_bioregion_description")
     requested_bioregion_title = forms.CharField(
@@ -144,7 +145,8 @@ class OnboardingForm(MetacrisisFacetFieldsMixin, BioregionFieldsMixin, forms.Mod
         super().__init__(*args, **kwargs)
         if "user_bioregions" in self.fields:
             self.fields["user_bioregions"].queryset = get_visible_bioregion_queryset(current_user).distinct().order_by("title")
-        self.fields["user_socialroles"].queryset = Socialrole.objects.all().order_by("title")
+        if "user_socialroles" in self.fields:
+            self.fields["user_socialroles"].queryset = Socialrole.objects.all().order_by("title")
         if "user_metacrisis_facets" in self.fields:
             self.fields["user_metacrisis_facets"].queryset = Metacrisis_facet.objects.all().order_by("title")
         self.fields["user_maladaptives"].queryset = Maladaptive.objects.all().order_by("title")
@@ -153,7 +155,7 @@ class OnboardingForm(MetacrisisFacetFieldsMixin, BioregionFieldsMixin, forms.Mod
         self.fields["visible_to_commons"].queryset = get_user_commons_queryset(current_user)
 
 
-class UserForm(MetacrisisFacetFieldsMixin, LocationFieldsMixin, BioregionFieldsMixin, forms.ModelForm):
+class UserForm(SocialRoleFieldsMixin, MetacrisisFacetFieldsMixin, LocationFieldsMixin, BioregionFieldsMixin, forms.ModelForm):
     facet_fields = ("user_metacrisis_facets",)
     locations_field = "user_locations"
     bioregion_fields = ("user_bioregions",)

@@ -2,7 +2,7 @@ from rest_framework import serializers
 from django.contrib.auth import get_user_model
 from apps.bioregions.models import Bioregion
 from apps.bioregions.utils import get_visible_bioregion_queryset
-from apps.core.activation import is_bioregions_active, is_metacrisis_facets_active
+from apps.core.activation import is_bioregions_active, is_metacrisis_facets_active, is_social_roles_active
 from apps.challenges.models import Challenge
 from apps.communities.models import Community
 from apps.projects.models import Project
@@ -80,6 +80,8 @@ class UserSerializer(MetacrisisFacetFieldsSerializerMixin, BioregionFieldsSerial
 
     def get_fields(self):
         fields = super().get_fields()
+        if not is_social_roles_active():
+            fields.pop("user_socialroles", None)
         if not is_bioregions_active():
             fields.pop("user_bioregions", None)
             fields.pop("user_bioregions_detail", None)
@@ -93,6 +95,11 @@ class UserSerializer(MetacrisisFacetFieldsSerializerMixin, BioregionFieldsSerial
             )
         fields["user_bioregions"].queryset = visible_bioregions.distinct()
         return fields
+
+    def to_internal_value(self, data):
+        if not is_social_roles_active() and "user_socialroles" in data:
+            raise serializers.ValidationError({"user_socialroles": "Social Roles is inactive."})
+        return super().to_internal_value(data)
 
     class Meta:
         model = User
