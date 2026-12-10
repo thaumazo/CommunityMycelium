@@ -6,7 +6,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.bioregions.models import Bioregion
-from apps.core.activation import is_bioregions_active
+from apps.core.activation import is_bioregions_active, is_metacrisis_facets_active
 from apps.commons.models import Commons, CommonsApplication, CommonsInvite
 from apps.acl.utils import get_permitted_objects
 from apps.projects.models import Project
@@ -63,6 +63,17 @@ def _create_orientation_project(user, starter_choice="explore"):
             ],
         ),
     }
+
+    if not is_metacrisis_facets_active():
+        choices_info["reflect"] = (
+            "Orientation Move: Reflect & Share Stories",
+            "A starting Move where you write three stories about your experiences, social roles, and pitfalls.",
+            [
+                (1, "Write a story about an experience", "Share an observation, experience, or reflection."),
+                (2, "Write a story tagged to a Social Role", "Share a story about your experience in a Social Role / Character Class."),
+                (3, "Write a story tagged to a Pitfall", "Reflect on a personal or organizational pitfall you have encountered."),
+            ],
+        )
 
     title, description, steps_data = choices_info.get(starter_choice, choices_info["explore"])
 
@@ -129,10 +140,13 @@ def _section_is_skipped(user, section):
 
 def _next_section(section):
     section_keys = [key for key, _label in SECTIONS]
-    try:
-        return section_keys[section_keys.index(section) + 1]
-    except (ValueError, IndexError):
-        return section_keys[0]
+    start = section_keys.index(section) + 1 if section in section_keys else 0
+    facets_active = is_metacrisis_facets_active()
+    return next(
+        (candidate for candidate in section_keys[start:] + section_keys[:start]
+         if candidate != "metacrisis" or facets_active),
+        section_keys[0],
+    )
 
 
 @login_required
@@ -143,6 +157,8 @@ def onboarding_view(request):
 
     skipped_sections = list(user.onboarding_skipped_sections or [])
     completed_sections = list(user.onboarding_completed_sections or [])
+    facets_active = is_metacrisis_facets_active()
+    sections = [(key, label) for key, label in SECTIONS if key != "metacrisis" or facets_active]
     form = OnboardingForm(instance=user, current_user=user)
     action = ""
     section = ""
@@ -167,6 +183,9 @@ def onboarding_view(request):
 
         if section not in dict(SECTIONS):
             section = "place"
+        if section == "metacrisis" and not facets_active:
+            messages.info(request, "Metacrisis Facets is inactive; your existing selections are retained.")
+            return redirect(f"{reverse('onboarding')}?section={_next_section(section)}")
 
         form = OnboardingForm(request.POST, instance=user, current_user=user)
         if action == "skip":
@@ -213,7 +232,7 @@ def onboarding_view(request):
             else:
                 missing = [
                     label for key, label in (("character", "Character Class"), ("metacrisis", "Metacrisis"))
-                    if key not in skipped_sections
+                    if key in dict(sections) and key not in skipped_sections
                     and not form.cleaned_data.get(REQUIRED_SELECTIONS[key]).exists()
                 ]
                 if missing:
@@ -232,7 +251,11 @@ def onboarding_view(request):
                         user.onboarding_status = User.ONBOARDING_COMPLETED
                         user.onboarding_completed_at = timezone.now()
                         user.onboarding_step = "completed"
-                        user.onboarding_completed_sections = list(dict(SECTIONS).keys())
+                        user.onboarding_completed_sections = list(dict.fromkeys(
+                            [key for key, _label in sections] + (
+                                completed_sections if not facets_active else []
+                            )
+                        ))
                         user.save(update_fields=["onboarding_status", "onboarding_completed_at", "onboarding_step", "onboarding_completed_sections"])
                     messages.success(request, f"Orientation complete! Your starter Move ('{orientation_move.title}') has been added to your dashboard.")
                     return redirect("core:home")
@@ -253,12 +276,14 @@ def onboarding_view(request):
 
     requested_section = (request.GET.get("section") or "").strip().lower()
     current_section = requested_section if requested_section in dict(SECTIONS) else user.onboarding_step
+    if current_section == "metacrisis" and not facets_active:
+        current_section = _next_section(current_section)
     if current_section not in dict(SECTIONS):
         current_section = "place"
 
     return render(request, "users/onboarding.html", {
         "form": form,
-        "sections": SECTIONS,
+        "sections": sections,
         "skipped_sections": skipped_sections,
         "completed_sections": completed_sections,
         "current_section": current_section,

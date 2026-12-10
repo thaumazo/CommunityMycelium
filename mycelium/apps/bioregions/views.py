@@ -12,7 +12,7 @@ from django.http import HttpResponse
 from django.core.cache import caches
 from django.conf import settings
 from apps.acl.utils import get_permitted_objects, get_permitted_object, is_permitted
-from apps.core.activation import is_challenges_active, is_locations_active
+from apps.core.activation import is_challenges_active, is_locations_active, is_metacrisis_facets_active
 from .models import Bioregion
 from .forms import BioregionForm
 from django.core.exceptions import PermissionDenied
@@ -186,10 +186,15 @@ def _bioregion_challenge_import_schema_for(bioregion):
         "latitude": "Optional float (decimal degrees).",
         "longitude": "Optional float (decimal degrees).",
     }
+    if not is_metacrisis_facets_active():
+        schema.pop("facet_title_reference")
+        schema["field_guide"].pop("facet_title")
+        for item in schema["challenges"]:
+            item.pop("facet_title")
     return schema
 
 
-def _normalize_challenge_import_payload(raw_payload):
+def _normalize_challenge_import_payload(raw_payload, facets_active):
     try:
         payload = json.loads(raw_payload)
     except json.JSONDecodeError as exc:
@@ -206,6 +211,8 @@ def _normalize_challenge_import_payload(raw_payload):
     for index, item in enumerate(challenges, start=1):
         if not isinstance(item, dict):
             raise ValueError(f"challenges[{index}] must be an object.")
+        if not facets_active and "facet_title" in item:
+            raise ValueError(f"challenges[{index}].facet_title is unavailable while Metacrisis Facets is inactive; omit it.")
 
         title = (item.get("title") or "").strip()
         if not title:
@@ -528,8 +535,9 @@ def bioregion_challenge_import_view(request, pk):
         messages.error(request, "Paste JSON into the import box before submitting.")
         return redirect("bioregion_detail", pk=bioregion.pk)
 
+    facets_active = is_metacrisis_facets_active()
     try:
-        payload = _normalize_challenge_import_payload(raw_payload)
+        payload = _normalize_challenge_import_payload(raw_payload, facets_active)
     except ValueError as exc:
         messages.error(request, f"Import failed: {exc}")
         return redirect("bioregion_detail", pk=bioregion.pk)
@@ -541,7 +549,7 @@ def bioregion_challenge_import_view(request, pk):
     facet_map = {
         _normalize_facet_title(f.title): f
         for f in Metacrisis_facet.objects.all()
-    }
+    } if facets_active else {}
 
     # Build existing-challenge lookup for upsert
     existing_challenges = {}
@@ -574,7 +582,8 @@ def bioregion_challenge_import_view(request, pk):
                     if not dry_run:
                         existing.description = item["description"]
                         existing.level = item["level"]
-                        existing.related_facet = facet
+                        if facets_active:
+                            existing.related_facet = facet
                         existing.location = item["location"]
                         existing.latitude = item["latitude"]
                         existing.longitude = item["longitude"]

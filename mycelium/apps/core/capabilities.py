@@ -8,6 +8,10 @@ class CapabilityIntegration:
     description: str
     current_state: str
 
+    @property
+    def target_name(self):
+        return self.target.replace("_", " ").title()
+
 
 @dataclass(frozen=True)
 class Capability:
@@ -16,6 +20,10 @@ class Capability:
     requires: tuple[str, ...] = ()
     platform_apps: tuple[str, ...] = ()
     integrates_with: tuple[CapabilityIntegration, ...] = ()
+
+    @property
+    def display_name(self):
+        return self.id.replace("_", " ").title()
 
 
 class CapabilityError(ValueError):

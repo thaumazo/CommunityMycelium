@@ -14,7 +14,7 @@ CAPABILITY = Capability(
         CapabilityIntegration(
             target="metacrisis_facets",
             description="Challenges can be associated with Metacrisis Facets.",
-            current_state="Currently coupled: Challenge models and migrations reference Metacrisis Facets.",
+            current_state="Challenge models and migrations reference Metacrisis Facets. The integration requires both Capabilities to be active.",
         ),
         CapabilityIntegration(
             target="stories",

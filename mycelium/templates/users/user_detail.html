@@ -45,7 +45,7 @@
                   {% if locations_active %}<li class="tab {% if active_tab == 'locations' %}active{% endif %}" data-tab="locations">Locations <span class="ml-1 inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-xs">{{ user_location_count }}</span></li>{% endif %}
                   <li class="tab {% if active_tab == 'character' %}active{% endif %}" data-tab="character">Character Class</li>
                   <li class="tab {% if active_tab == 'pitfalls' %}active{% endif %}" data-tab="pitfalls">Pitfalls</li>
-                  <li class="tab {% if active_tab == 'metacrisis' %}active{% endif %}" data-tab="metacrisis">Metacrisis</li>
+                  {% if metacrisis_facets_active %}<li class="tab {% if active_tab == 'metacrisis' %}active{% endif %}" data-tab="metacrisis">Metacrisis</li>{% endif %}
                 </ul>
               </div>
 
@@ -494,7 +494,7 @@
                 </div>
               </div>
 
-              <!-- Metacrisis Tab -->
+              {% if metacrisis_facets_active %}<!-- Metacrisis Tab -->
               <div class="tab-content hidden" id="metacrisis">
                 <div class="py-4">
                   <h3 class="text-sm font-medium text-gray-500 mb-4">Metacrisis Facets</h3>
@@ -524,7 +524,7 @@
                     {% endfor %}
                   </div>
                 </div>
-              </div>
+              </div>{% endif %}
             </div>
 
             <div class="mt-6 flex justify-end">

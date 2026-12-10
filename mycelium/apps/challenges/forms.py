@@ -3,9 +3,11 @@ from .models import Challenge
 from apps.bioregions.models import Bioregion
 from apps.bioregions.utils import get_visible_bioregion_queryset
 from apps.bioregions.integration import BioregionFieldsMixin
+from apps.metacrisis_facets.integration import MetacrisisFacetFieldsMixin
 
 
-class ChallengeForm(BioregionFieldsMixin, forms.ModelForm):
+class ChallengeForm(MetacrisisFacetFieldsMixin, BioregionFieldsMixin, forms.ModelForm):
+    facet_fields = ("related_facet",)
     bioregion_fields = ("related_bioregion",)
     class Meta:
         model = Challenge

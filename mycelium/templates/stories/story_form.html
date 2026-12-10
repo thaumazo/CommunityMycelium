@@ -14,6 +14,8 @@
             {% endif %}
           </div>
 
+          {% include '_components/messages.html' %}
+
           <form method="post" class="space-y-6" data-submit-once>
             {% csrf_token %}
             <input type="hidden" name="form_token" value="{{ form_token }}">
@@ -128,7 +130,7 @@
                     <option value="community">Community</option>
                     {% if challenges_active %}<option value="challenge">Challenge</option>{% endif %}
                     {% if capitals_active %}<option value="capital">Permaculture Capital</option>{% endif %}
-                    <option value="metacrisis_facet">Metacrisis Facet</option>
+                    {% if metacrisis_facets_active %}<option value="metacrisis_facet">Metacrisis Facet</option>{% endif %}
                     {% if locations_active %}<option value="location">Location</option>{% endif %}
                   </select>
                 </div>

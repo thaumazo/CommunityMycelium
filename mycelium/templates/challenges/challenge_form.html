@@ -97,7 +97,7 @@
                 {% endif %}
               </div>
 
-              <div>
+              {% if metacrisis_facets_active %}<div>
                 <label for="{{ form.related_facet.id_for_label }}" class="block text-sm font-medium text-gray-700">{{ form.related_facet.label }}</label>
                 <div class="mt-1">
                   <select name="{{ form.related_facet.html_name }}" id="{{ form.related_facet.id_for_label }}" class="w-full">
@@ -105,7 +105,7 @@
                       <option value="{{ choice.0 }}" {% if choice.0 == form.related_facet.value %}selected{% endif %}>{{ choice.1 }}</option>
                     {% endfor %}
                   </select>
-                </div>
+                </div>{% endif %}
                 {% if form.related_facet.errors %}
                   <div class="mt-1 text-sm text-red-600">{{ form.related_facet.errors|join:', ' }}</div>
                 {% endif %}

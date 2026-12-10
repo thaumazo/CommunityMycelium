@@ -150,7 +150,7 @@
               {% include 'users/_onboarding_actions.html' with section='pitfalls' %}
             </div>
 
-            <div class="tab-content {% if current_section != 'metacrisis' %}hidden{% endif %}" id="metacrisis">
+            {% if metacrisis_facets_active %}<div class="tab-content {% if current_section != 'metacrisis' %}hidden{% endif %}" id="metacrisis">
               <h2 class="text-xl font-semibold text-gray-900">Choose your Metacrisis focus</h2>
               <p class="mt-1 text-sm text-gray-600">Select one or more facets that you feel drawn to understand or work on. Choose at least one, or mark this section as skipped.</p>
               <div class="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -179,7 +179,7 @@
               {% include 'users/_onboarding_actions.html' with section='metacrisis' %}
             </div>
 
-            <div class="tab-content {% if current_section != 'commons' %}hidden{% endif %}" id="commons">
+            {% endif %}<div class="tab-content {% if current_section != 'commons' %}hidden{% endif %}" id="commons">
               <h2 class="text-xl font-semibold text-gray-900">Find a Commons</h2>
               <p class="mt-1 text-sm text-gray-600">A Commons is a group with shared purpose, place, or agreements. Joining is always a request or an invitation; it is never automatic.</p>
               {% if requested_commons %}
@@ -245,9 +245,9 @@
                   <div>
                     <div class="inline-flex items-center justify-center h-10 w-10 rounded-full bg-indigo-100 text-indigo-700 font-bold mb-3">2</div>
                     <h3 class="text-lg font-bold text-gray-900">Reflect</h3>
-                    <p class="mt-2 text-sm text-gray-600">Write at least three stories tagged to your Metacrisis facets, pitfalls, or social roles.</p>
+                    <p class="mt-2 text-sm text-gray-600">{% if metacrisis_facets_active %}Write at least three stories tagged to your Metacrisis facets, pitfalls, or social roles.{% else %}Write three stories about your experiences, social roles, and pitfalls.{% endif %}</p>
                     <ul class="mt-3 space-y-1.5 text-xs text-gray-600 list-disc list-inside">
-                      <li>Story for Metacrisis facet</li>
+                      <li>{% if metacrisis_facets_active %}Story for Metacrisis facet{% else %}Story about an experience{% endif %}</li>
                       <li>Story for Social Role</li>
                       <li>Story for Pitfall</li>
                     </ul>

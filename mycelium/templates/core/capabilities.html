@@ -39,14 +39,14 @@
         <span class="capability-icon" aria-hidden="true">{% include '_icons/puzzle-piece.html' %}</span>
         <div>
           <p class="capability-eyebrow">Capability</p>
-          <h3>{{ entry.capability.id|capfirst }}</h3>
+          <h3>{{ entry.capability.display_name }}</h3>
         </div>
       </div>
       <div class="capability-controls">
         {% if entry.managed %}
           <span class="capability-readonly">{% if entry.active %}Active{% else %}Inactive{% endif %}</span>
           {% if request.user.is_superuser %}
-            <form method="post" action="{% url 'core:capability_activation' entry.capability.id %}"{% if entry.active %} onsubmit="return confirm('Deactivate {{ entry.capability.id|capfirst|escapejs }}? Its data and connections will be retained, but its features will be unavailable until reactivated.');"{% endif %}>
+            <form method="post" action="{% url 'core:capability_activation' entry.capability.id %}"{% if entry.active %} onsubmit="return confirm('Deactivate {{ entry.capability.display_name|escapejs }}? Its data and connections will be retained, but its features will be unavailable until reactivated.');"{% endif %}>
               {% csrf_token %}
               <button class="capability-action" type="submit" name="action" value="{% if entry.active %}deactivate{% else %}activate{% endif %}">{% if entry.active %}Deactivate{% else %}Activate{% endif %}</button>
             </form>
@@ -69,7 +69,7 @@
           {% for integration in entry.integrations %}
           <div class="capability-integration">
             <div class="capability-integration-top">
-              <strong>{{ integration.details.target|capfirst }}</strong>
+              <strong>{{ integration.details.target_name }}</strong>
               {% if not integration.catalogued %}<span class="capability-tag">not yet catalogued</span>{% endif %}
             </div>
             <p>{{ integration.details.description }}</p>
@@ -83,7 +83,7 @@
           <h5>Integrations declared by other catalogued Capabilities</h5>
           {% for integration in entry.integrated_by %}
           <div class="capability-reverse-item">
-            <strong>{{ integration.source|capfirst }}</strong>
+            <strong>{{ integration.source_name }}</strong>
             <p>{{ integration.details.description }}</p>
             <p class="capability-coupling">{{ integration.details.current_state }}</p>
           </div>

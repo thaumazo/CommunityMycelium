@@ -2,7 +2,7 @@ from django.contrib.auth import authenticate, login, logout, get_user_model
 from django.shortcuts import get_object_or_404, render, redirect
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from apps.core.activation import is_locations_active
+from apps.core.activation import is_locations_active, is_metacrisis_facets_active
 from django.core.exceptions import PermissionDenied
 from django.contrib.contenttypes.models import ContentType
 from ..forms import LoginForm, RegisterForm, UserForm, UserPermissionForm
@@ -288,6 +288,8 @@ def user_detail_view(request, pk):
     active_tab = (request.GET.get("tab") or request.POST.get("active_tab") or "account").strip().lower()
     if active_tab == "locations" and not is_locations_active():
         active_tab = "account"
+    if active_tab == "metacrisis" and not is_metacrisis_facets_active():
+        active_tab = "account"
 
     return render(request, "users/user_detail.html", {
         "user": user,
@@ -434,6 +436,8 @@ def user_character_view(request, pk):
     # Get through model instances (user-specific relationships)
     user_socialroles = UserSocialrole.objects.filter(user=user_to_view).select_related('socialrole')
     user_metacrisis_facets = UserMetacrisisFacet.objects.filter(user=user_to_view).select_related('metacrisis_facet')
+    if not is_metacrisis_facets_active():
+        user_metacrisis_facets = user_metacrisis_facets.none()
     user_maladaptives = UserMaladaptive.objects.filter(user=user_to_view).select_related('maladaptive')
     
     # Get stories attached to this user's character elements

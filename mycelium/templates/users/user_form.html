@@ -30,7 +30,7 @@
                     <li class="tab" data-tab="connections">Connections</li>
                     <li class="tab" data-tab="character">Character Class</li>
                     <li class="tab" data-tab="pitfalls">Pitfalls</li>
-                    <li class="tab" data-tab="metacrisis">Metacrisis</li>
+                    {% if metacrisis_facets_active %}<li class="tab" data-tab="metacrisis">Metacrisis</li>{% endif %}
                     <li class="tab" data-tab="deck">Deck</li>
                   </ul>
                 </div>
@@ -437,7 +437,7 @@
                   </div>
                 </div>
 
-                <!-- Metacrisis Tab -->
+                {% if metacrisis_facets_active %}<!-- Metacrisis Tab -->
                 <div class="tab-content hidden" id="metacrisis">
                   <div class="space-y-4">
                     <div>
@@ -471,7 +471,7 @@
                   </div>
                 </div>
 
-                <!-- Deck Tab -->
+                {% endif %}<!-- Deck Tab -->
                 <div class="tab-content hidden" id="deck">
                   <div class="space-y-4">
                     <div>

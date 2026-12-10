@@ -39,7 +39,7 @@ def capability_list(request):
                 other.id for other in CAPABILITIES if capability.id in other.requires
             ],
             "integrated_by": [
-                {"source": other.id, "details": integration}
+                {"source": other.id, "source_name": other.display_name, "details": integration}
                 for other in CAPABILITIES
                 for integration in other.integrates_with
                 if integration.target == capability.id
@@ -73,5 +73,5 @@ def capability_activation(request, capability_id):
     CapabilityState.objects.update_or_create(
         capability_id=capability_id, defaults={"active": action == "activate"}
     )
-    messages.success(request, f"{capability_id.capitalize()} {'activated' if action == 'activate' else 'deactivated'}.")
+    messages.success(request, f"{capability_id.replace('_', ' ').title()} {'activated' if action == 'activate' else 'deactivated'}.")
     return redirect("core:capability_list")

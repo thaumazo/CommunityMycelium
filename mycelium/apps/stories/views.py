@@ -8,7 +8,7 @@ from django.http import JsonResponse
 from django.http import Http404
 from django.db.models import Q
 from django.db import transaction
-from apps.core.activation import inactive_targets, is_bioregions_active, is_capitals_active, is_challenges_active, is_locations_active, without_inactive_targets
+from apps.core.activation import inactive_targets, is_bioregions_active, is_capitals_active, is_challenges_active, is_locations_active, is_metacrisis_facets_active, without_inactive_targets
 from apps.acl.utils import get_permitted_objects, get_permitted_object, is_permitted
 from apps.utils.pagination import paginate_queryset
 from apps.utils.form_tokens import get_form_token, validate_form_token
@@ -101,6 +101,8 @@ def _attachment_type_config():
         del config["capital"]
     if not is_locations_active():
         del config["location"]
+    if not is_metacrisis_facets_active():
+        del config["metacrisis_facet"]
     return config
 
 
@@ -571,10 +573,11 @@ def story_edit_view(request, pk):
         form = StoryForm(request.POST, instance=story, current_user=request.user)
         attach_creator_field(form, request.user, story)
         if form.is_valid():
-            updated_story = form.save()
-            apply_creator_field(form, request.user, updated_story)
             try:
-                _sync_story_contexts(updated_story, form.cleaned_data, request.user)
+                with transaction.atomic():
+                    updated_story = form.save()
+                    apply_creator_field(form, request.user, updated_story)
+                    _sync_story_contexts(updated_story, form.cleaned_data, request.user)
             except (ValidationError, PermissionDenied) as exc:
                 messages.error(request, f"Story context could not be saved: {exc}")
                 return render(request, "stories/story_form.html", {

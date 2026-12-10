@@ -1,4 +1,5 @@
 from io import StringIO
+import json
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -31,6 +32,7 @@ from apps.core.capabilities import (
 from apps.core.models import CapabilityState
 from apps.locations.models import Location
 from apps.locations.forms import LocationForm
+from apps.metacrisis_facets.models import Metacrisis_facet, UserMetacrisisFacet
 from apps.projects.forms import ProjectForm
 from apps.projects.models import Project, ProjectCapitalIn, ProjectCapitalOut
 from apps.stories.models import Story, StoryAttachment
@@ -792,3 +794,227 @@ class ChallengesActivationTests(TestCase):
         response = api.get(reverse("challenge-list"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, self.challenge.title)
+
+
+class MetacrisisFacetsActivationTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        User = get_user_model()
+        cls.admin = User.objects.create_superuser(
+            username="facet-admin", email="facet@example.com", password="test-password", full_name="Admin"
+        )
+        cls.staff = User.objects.create_user(username="facet-staff", is_staff=True)
+        cls.facet = Metacrisis_facet.objects.create(title="Earth Erosion", image_path="facet.png")
+        cls.region = Bioregion.objects.create(title="Facet Region", created_by=cls.admin, view_members=True)
+        cls.challenge = Challenge.objects.create(
+            title="Facet Challenge", related_facet=cls.facet, related_bioregion=cls.region, created_by=cls.admin
+        )
+        cls.admin.user_metacrisis_facets.add(cls.facet)
+
+    def set_active(self, capability, active):
+        response = self.client.post(
+            reverse("core:capability_activation", args=[capability]),
+            {"action": "activate" if active else "deactivate"},
+        )
+        self.assertEqual(response.status_code, 302)
+
+    def test_staff_catalog_and_superuser_activation(self):
+        self.client.force_login(self.staff)
+        response = self.client.get(reverse("core:capability_list"))
+        entry = next(item for item in response.context["capabilities"] if item["capability"].id == "metacrisis_facets")
+        self.assertTrue(entry["managed"])
+        self.assertTrue(entry["active"])
+        self.assertTrue(any(item["source"] == "challenges" for item in entry["integrated_by"]))
+        self.assertContains(response, "Metacrisis Facets")
+        url = reverse("core:capability_activation", args=["metacrisis_facets"])
+        self.assertEqual(self.client.post(url, {"action": "deactivate"}).status_code, 403)
+        self.assertFalse(CapabilityState.objects.filter(capability_id="metacrisis_facets").exists())
+        csrf = Client(enforce_csrf_checks=True)
+        csrf.force_login(self.admin)
+        self.assertEqual(csrf.post(url, {"action": "deactivate"}).status_code, 403)
+
+    def test_routes_ui_forms_and_api_preserve_links(self):
+        self.client.force_login(self.admin)
+        self.set_active("metacrisis_facets", False)
+        for route in ("metacrisis_facet_list", "metacrisis_facet_create"):
+            self.assertEqual(self.client.get(reverse(route)).status_code, 404)
+        for route in ("metacrisis_facet_detail", "metacrisis_facet_edit", "metacrisis_facet_delete"):
+            self.assertEqual(self.client.get(reverse(route, args=[self.facet.pk])).status_code, 404)
+        for route in ("core:home", "challenge_list"):
+            self.assertNotContains(self.client.get(reverse(route)), "facet.png")
+        for route, obj in (
+            ("challenge_detail", self.challenge), ("bioregion_detail", self.region),
+            ("user_detail", self.admin), ("user_character", self.admin),
+        ):
+            self.assertNotContains(self.client.get(reverse(route, args=[obj.pk])), self.facet.title)
+        region_page = self.client.get(reverse("bioregion_detail", args=[self.region.pk]))
+        self.assertNotContains(region_page, 'id="challenge-facet-filter"')
+        self.assertNotContains(region_page, 'data-facet="')
+        self.assertNotContains(self.client.get(reverse("user_edit", args=[self.admin.pk])), 'name="user_metacrisis_facets"')
+        self.assertNotContains(self.client.get(reverse("challenge_edit", args=[self.challenge.pk])), 'name="related_facet"')
+
+        for form_class, obj, data, field in (
+            (ChallengeForm, self.challenge, {"title": "Edited challenge", "level": "0"}, "related_facet"),
+            (UserForm, self.admin, {"username": self.admin.username, "email": self.admin.email, "full_name": "Edited admin"}, "user_metacrisis_facets"),
+        ):
+            form = form_class(data, instance=obj, current_user=self.admin)
+            self.assertNotIn(field, form.fields)
+            self.assertTrue(form.is_valid(), form.errors)
+            form.save()
+        self.challenge.refresh_from_db()
+        self.assertEqual(self.challenge.related_facet_id, self.facet.pk)
+        self.assertTrue(self.admin.user_metacrisis_facets.filter(pk=self.facet.pk).exists())
+        for serializer_class, obj, field, update in (
+            (UserSerializer, self.admin, "user_metacrisis_facets", {"full_name": "API admin"}),
+            (ChallengeSerializer, self.challenge, "related_facet", {"title": "API challenge"}),
+        ):
+            serializer = serializer_class(obj, data=update, partial=True)
+            self.assertNotIn(field, serializer.fields)
+            self.assertTrue(serializer.is_valid(), serializer.errors)
+            serializer.save()
+            rejected = serializer_class(obj, data={field: None}, partial=True)
+            self.assertFalse(rejected.is_valid())
+            self.assertIn(field, rejected.errors)
+        self.assertNotIn("related_facet_detail", ChallengeSerializer(self.challenge).fields)
+        self.set_active("bioregions", False)
+        serializer = ChallengeSerializer(self.challenge)
+        self.assertNotIn("related_facet", serializer.fields)
+        self.assertNotIn("related_bioregion", serializer.fields)
+        self.set_active("bioregions", True)
+        self.challenge.refresh_from_db()
+        self.assertEqual(self.challenge.related_facet_id, self.facet.pk)
+        self.assertTrue(self.admin.user_metacrisis_facets.filter(pk=self.facet.pk).exists())
+        self.set_active("metacrisis_facets", True)
+        self.assertContains(self.client.get(reverse("challenge_detail", args=[self.challenge.pk])), self.facet.title)
+        self.assertContains(self.client.get(reverse("user_character", args=[self.admin.pk])), self.facet.title)
+        self.assertIn("related_facet", ChallengeSerializer(self.challenge).fields)
+
+    def test_import_preserves_links_and_rejects_explicit_facet_fields(self):
+        self.client.force_login(self.admin)
+        self.set_active("metacrisis_facets", False)
+        detail = self.client.get(reverse("bioregion_detail", args=[self.region.pk]))
+        self.assertNotContains(detail, '"facet_title"')
+        url = reverse("bioregion_challenge_import", args=[self.region.pk])
+        payload = {"challenges": [{"title": self.challenge.title, "description": "Updated"}]}
+        self.assertEqual(self.client.post(url, {"challenge_import_json": json.dumps(payload)}).status_code, 302)
+        self.challenge.refresh_from_db()
+        self.assertEqual(self.challenge.description, "Updated")
+        self.assertEqual(self.challenge.related_facet_id, self.facet.pk)
+        for value in ("Earth Erosion", "", None):
+            payload["challenges"][0].update(description="Must not save", facet_title=value)
+            response = self.client.post(url, {"challenge_import_json": json.dumps(payload)}, follow=True)
+            self.assertContains(response, "facet_title is unavailable")
+            self.challenge.refresh_from_db()
+            self.assertEqual(self.challenge.description, "Updated")
+            self.assertEqual(self.challenge.related_facet_id, self.facet.pk)
+        self.set_active("metacrisis_facets", True)
+        payload["challenges"][0]["facet_title"] = "Earth Erosion"
+        self.client.post(url, {"challenge_import_json": json.dumps(payload)})
+        self.challenge.refresh_from_db()
+        self.assertEqual(self.challenge.description, "Must not save")
+        self.assertEqual(self.challenge.related_facet_id, self.facet.pk)
+
+    def test_story_attachments_bookmarks_and_permissions_survive(self):
+        story = Story.objects.create(title="Facet story", created_by=self.admin)
+        relation = UserMetacrisisFacet.objects.get(user=self.admin, metacrisis_facet=self.facet)
+        attachments = [StoryAttachment.objects.create(
+            story=story, content_type=ContentType.objects.get_for_model(self.facet), object_id=self.facet.pk
+        )]
+        # Legacy through-model attachments may exist even though new ones are currently disallowed.
+        attachments += StoryAttachment.objects.bulk_create([StoryAttachment(
+            story=story, content_type=ContentType.objects.get_for_model(relation), object_id=relation.pk
+        )])
+        facet_type = ContentType.objects.get_for_model(self.facet)
+        bookmark = Bookmark.objects.create(user=self.admin, content_type=facet_type, object_id=self.facet.pk)
+        permission = ObjectPermission.objects.create(
+            user=self.staff, content_type=facet_type, object_id=self.facet.pk, action="view"
+        )
+        self.client.force_login(self.admin)
+        self.set_active("metacrisis_facets", False)
+        self.assertNotContains(self.client.get(reverse("bookmark_list")), self.facet.title)
+        self.assertNotContains(self.client.get(reverse("story_detail", args=[story.pk])), self.facet.title)
+        self.assertNotContains(self.client.get(reverse("story_edit", args=[story.pk])), 'value="metacrisis_facet"')
+        self.assertEqual(self.client.get(reverse("story_attachment_options"), {"type": "metacrisis_facet"}).json()["results"], [])
+        self.assertEqual(self.client.post(reverse("bookmark_toggle", args=["metacrisis_facets", "metacrisis_facet", self.facet.pk])).status_code, 404)
+        for model, obj in (("metacrisis_facet", self.facet), ("usermetacrisisfacet", relation)):
+            self.assertEqual(self.client.get(reverse("story_create"), {
+                "attach_to_type": f"metacrisis_facets.{model}", "attach_to_id": obj.pk,
+            }).status_code, 404)
+            response = self.client.post(reverse("story_edit", args=[story.pk]), {
+                "title": "Rejected story update", "created_by": self.admin.pk, "time_precision": "none",
+                "attachment_targets": f"metacrisis_facets.{model}:{obj.pk}",
+            })
+            self.assertEqual(response.status_code, 200)
+            self.assertContains(response, "Capability is inactive")
+            story.refresh_from_db()
+            self.assertEqual(story.title, "Facet story")
+        self.assertEqual(self.client.post(reverse("story_edit", args=[story.pk]), {
+            "title": story.title, "created_by": self.admin.pk, "time_precision": "none", "attachment_targets": "",
+        }).status_code, 302)
+        for obj in (*attachments, bookmark, permission, relation):
+            obj.refresh_from_db()
+        self.set_active("metacrisis_facets", True)
+        self.assertContains(self.client.get(reverse("story_detail", args=[story.pk])), self.facet.title)
+        self.assertContains(self.client.get(reverse("bookmark_list")), self.facet.title)
+        self.assertContains(self.client.get(reverse("user_character", args=[self.admin.pk])), story.title)
+
+    def test_onboarding_skips_inactive_section_and_retains_progress(self):
+        self.admin.onboarding_status = self.admin.ONBOARDING_IN_PROGRESS
+        self.admin.onboarding_step = "metacrisis"
+        self.admin.onboarding_completed_sections = ["character"]
+        self.admin.onboarding_skipped_sections = ["character"]
+        self.admin.save()
+        self.client.force_login(self.admin)
+        self.set_active("metacrisis_facets", False)
+        response = self.client.get(reverse("onboarding"))
+        self.assertEqual(response.context["current_section"], "pitfalls")
+        self.assertNotContains(response, 'data-tab="metacrisis"')
+        self.assertContains(response, "Story about an experience")
+        self.assertEqual(self.client.post(reverse("onboarding"), {"action_save": "metacrisis"}).status_code, 302)
+        self.admin.refresh_from_db()
+        self.assertEqual(self.admin.onboarding_step, "metacrisis")
+        self.assertTrue(self.admin.user_metacrisis_facets.filter(pk=self.facet.pk).exists())
+        self.set_active("metacrisis_facets", True)
+        self.assertEqual(self.client.get(reverse("onboarding")).context["current_section"], "metacrisis")
+        self.set_active("metacrisis_facets", False)
+        response = self.client.post(reverse("onboarding"), {"action_finish": "reflect"})
+        self.assertEqual(response.status_code, 302)
+        self.admin.refresh_from_db()
+        self.assertEqual(self.admin.onboarding_status, self.admin.ONBOARDING_COMPLETED)
+        self.assertNotIn("metacrisis", self.admin.onboarding_completed_sections)
+        self.assertTrue(self.admin.user_metacrisis_facets.filter(pk=self.facet.pk).exists())
+        move = Project.objects.get(orientation_user=self.admin)
+        self.assertEqual(move.steps.order_by("order").first().title, "Write a story about an experience")
+
+    def test_onboarding_requires_facets_and_keeps_reflect_step_when_active(self):
+        self.admin.onboarding_status = self.admin.ONBOARDING_IN_PROGRESS
+        self.admin.onboarding_step = "activity"
+        self.admin.onboarding_skipped_sections = ["character"]
+        self.admin.save()
+        self.client.force_login(self.admin)
+        response = self.client.post(reverse("onboarding"), {"action_finish": "reflect"})
+        self.assertContains(response, "Choose at least one option in: Metacrisis")
+        self.admin.refresh_from_db()
+        self.assertEqual(self.admin.onboarding_status, self.admin.ONBOARDING_IN_PROGRESS)
+        response = self.client.post(reverse("onboarding"), {
+            "action_finish": "reflect", "user_metacrisis_facets": self.facet.pk,
+        })
+        self.assertEqual(response.status_code, 302)
+        self.admin.refresh_from_db()
+        self.assertEqual(self.admin.onboarding_status, self.admin.ONBOARDING_COMPLETED)
+        move = Project.objects.get(orientation_user=self.admin)
+        self.assertEqual(move.steps.order_by("order").first().title, "Write a story tagged to a Metacrisis facet")
+
+    def test_facets_and_challenges_activation_combinations(self):
+        self.client.force_login(self.admin)
+        for facets, challenges in ((True, True), (False, True), (True, False), (False, False), (True, True)):
+            with self.subTest(facets=facets, challenges=challenges):
+                self.set_active("metacrisis_facets", facets)
+                self.set_active("challenges", challenges)
+                self.assertEqual(self.client.get(reverse("metacrisis_facet_list")).status_code, 200 if facets else 404)
+                self.assertEqual(self.client.get(reverse("challenge_list")).status_code, 200 if challenges else 404)
+                if challenges:
+                    form = self.client.get(reverse("challenge_edit", args=[self.challenge.pk])).context["form"]
+                    self.assertEqual("related_facet" in form.fields, facets)
+                self.challenge.refresh_from_db()
+                self.assertEqual(self.challenge.related_facet_id, self.facet.pk)

@@ -2,7 +2,7 @@ from rest_framework import serializers
 from django.contrib.auth import get_user_model
 from apps.bioregions.models import Bioregion
 from apps.bioregions.utils import get_visible_bioregion_queryset
-from apps.core.activation import is_bioregions_active
+from apps.core.activation import is_bioregions_active, is_metacrisis_facets_active
 from apps.challenges.models import Challenge
 from apps.communities.models import Community
 from apps.projects.models import Project
@@ -29,11 +29,33 @@ class BioregionFieldsSerializerMixin:
         return super().to_internal_value(data)
 
 
-class UserSerializer(BioregionFieldsSerializerMixin, serializers.ModelSerializer):
+class MetacrisisFacetFieldsSerializerMixin:
+    facet_input_fields = ()
+    facet_output_fields = ()
+
+    def get_fields(self):
+        fields = super().get_fields()
+        if not is_metacrisis_facets_active():
+            for field in (*self.facet_input_fields, *self.facet_output_fields):
+                fields.pop(field, None)
+        return fields
+
+    def to_internal_value(self, data):
+        if not is_metacrisis_facets_active():
+            unavailable = [field for field in self.facet_input_fields if field in data]
+            if unavailable:
+                raise serializers.ValidationError({
+                    field: "Metacrisis Facets is inactive." for field in unavailable
+                })
+        return super().to_internal_value(data)
+
+
+class UserSerializer(MetacrisisFacetFieldsSerializerMixin, BioregionFieldsSerializerMixin, serializers.ModelSerializer):
     """
     Serializer for User model.
     """
     bioregion_input_fields = ("user_bioregions",)
+    facet_input_fields = ("user_metacrisis_facets",)
     user_bioregions = serializers.PrimaryKeyRelatedField(
         many=True, queryset=Bioregion.objects.all(), required=False
     )
@@ -426,11 +448,13 @@ class StorySerializer(serializers.ModelSerializer):
 
 
 
-class ChallengeSerializer(BioregionFieldsSerializerMixin, serializers.ModelSerializer):
+class ChallengeSerializer(MetacrisisFacetFieldsSerializerMixin, BioregionFieldsSerializerMixin, serializers.ModelSerializer):
     """
     Serializer for Challenge model.
     """
     bioregion_input_fields = ("related_bioregion",)
+    facet_input_fields = ("related_facet",)
+    facet_output_fields = ("related_facet_detail",)
     created_by_detail = serializers.SerializerMethodField()
     related_bioregion_detail = serializers.SerializerMethodField()
     related_facet_detail = serializers.SerializerMethodField()

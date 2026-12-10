@@ -7,6 +7,7 @@ from apps.communities.models import Community
 from apps.relationships.models import Relationship
 from apps.socialroles.models import Socialrole
 from apps.metacrisis_facets.models import Metacrisis_facet
+from apps.metacrisis_facets.integration import MetacrisisFacetFieldsMixin
 from apps.maladaptives.models import Maladaptive
 from apps.locations.models import Location
 from apps.locations.integration import LocationFieldsMixin
@@ -92,7 +93,8 @@ class RegisterForm(forms.ModelForm):
 
         return user
 
-class OnboardingForm(BioregionFieldsMixin, forms.ModelForm):
+class OnboardingForm(MetacrisisFacetFieldsMixin, BioregionFieldsMixin, forms.ModelForm):
+    facet_fields = ("user_metacrisis_facets",)
     bioregion_fields = ("user_bioregions", "requested_bioregion_title", "requested_bioregion_description")
     requested_bioregion_title = forms.CharField(
         required=False,
@@ -143,14 +145,16 @@ class OnboardingForm(BioregionFieldsMixin, forms.ModelForm):
         if "user_bioregions" in self.fields:
             self.fields["user_bioregions"].queryset = get_visible_bioregion_queryset(current_user).distinct().order_by("title")
         self.fields["user_socialroles"].queryset = Socialrole.objects.all().order_by("title")
-        self.fields["user_metacrisis_facets"].queryset = Metacrisis_facet.objects.all().order_by("title")
+        if "user_metacrisis_facets" in self.fields:
+            self.fields["user_metacrisis_facets"].queryset = Metacrisis_facet.objects.all().order_by("title")
         self.fields["user_maladaptives"].queryset = Maladaptive.objects.all().order_by("title")
 
         from apps.commons.utils import get_user_commons_queryset
         self.fields["visible_to_commons"].queryset = get_user_commons_queryset(current_user)
 
 
-class UserForm(LocationFieldsMixin, BioregionFieldsMixin, forms.ModelForm):
+class UserForm(MetacrisisFacetFieldsMixin, LocationFieldsMixin, BioregionFieldsMixin, forms.ModelForm):
+    facet_fields = ("user_metacrisis_facets",)
     locations_field = "user_locations"
     bioregion_fields = ("user_bioregions",)
     full_name = forms.CharField(

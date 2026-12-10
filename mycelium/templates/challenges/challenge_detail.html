@@ -43,10 +43,10 @@
                   <dt class="text-sm font-medium text-gray-500">Related Bioregion</dt>
                   <dd class="mt-1 text-sm text-gray-900 sm:mt-0 sm:col-span-2">{{ challenge.related_bioregion }}</dd>
                 </div>{% endif %}
-                <div class="py-4 sm:grid sm:grid-cols-3 sm:gap-4">
+                {% if metacrisis_facets_active %}<div class="py-4 sm:grid sm:grid-cols-3 sm:gap-4">
                   <dt class="text-sm font-medium text-gray-500">Related Metacrisis Facet</dt>
                   <dd class="mt-1 text-sm text-gray-900 sm:mt-0 sm:col-span-2">{{ challenge.related_facet }}</dd>
-                </div>
+                </div>{% endif %}
                 <div class="py-4 sm:grid sm:grid-cols-3 sm:gap-4">
                   <dt class="text-sm font-medium text-gray-500">Location</dt>
                   <dd class="mt-1 text-sm text-gray-900 sm:mt-0 sm:col-span-2">{{ challenge.location }}</dd>

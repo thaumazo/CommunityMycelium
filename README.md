@@ -94,7 +94,7 @@ declaring its required dependencies and optional integrations. Shared platform
 services remain separate.
 
 The initial, deliberately partial catalog is in
-`mycelium/apps/core/capability_catalog.py`; Capitals, Locations, Bioregions, and Challenges provide their
+`mycelium/apps/core/capability_catalog.py`; Capitals, Locations, Bioregions, Challenges, and Metacrisis Facets provide their
 metadata in their respective app directories. Each entry declares a stable ID, owned
 Django apps, required Capability IDs, required platform apps, and informational
 integrations with descriptions and current coupling notes. `requires` describes
@@ -113,7 +113,7 @@ are not checked. This is not an installer.
 
 Staff can view the partial catalog at `/core/capabilities/` or via the mobile
 navigation menu. Superusers can activate or deactivate Capitals, Locations,
-Bioregions, and Challenges there; all are active by default for existing installations. Deactivation hides
+Bioregions, Challenges, and Metacrisis Facets there; all are active by default for existing installations. Deactivation hides
 Capitals pages,
 Location and Move fields, Story connections, and favourites without deleting
 their data, and reactivation restores them. Deactivating Locations similarly
@@ -130,7 +130,13 @@ existing invitations and relationships are retained. Challenge visibility still
 uses existing Bioregion links, even while Bioregions is inactive. Deactivating
 Challenges hides its pages and API, Bioregion challenge lists and imports, Story
 connections, and favourites, while retaining records and links. These are
-feature switches, not security or data-access boundaries.
+feature switches, not security or data-access boundaries. Deactivating Metacrisis
+Facets hides its pages, profile and orientation selections, Challenge fields and
+filters, Story connections, and favourites. API writes to Facet fields are
+rejected while inactive. Bioregion Challenge imports must omit `facet_title`
+while inactive; existing Facet links are preserved. Orientation can be completed
+without Facets, and the Reflect starter Move uses an experience-based Story
+instead. Existing selections, progress, and attachments are retained.
 The catalog also shows declared requirements, integrations, reverse
 relationships among catalogued Capabilities, and installed Django apps.
 Downloads, versions, updates, and activation of other Capabilities are not
@@ -154,7 +160,7 @@ forms live in the Capitals app. Their join models and historical migrations
 still depend on Capitals, so deactivation does not uninstall its Django app or
 remove its tables. Locations has similar historical model and migration
 dependencies with Bioregions, people, communities, Moves, and Stories.
-Bioregions and Challenges also have historical model and migration dependencies
+Bioregions, Challenges, and Metacrisis Facets also have historical model and migration dependencies
 on other Capabilities. Independently removing these Django apps remains future work.
 
 ### Automated baseline tests
