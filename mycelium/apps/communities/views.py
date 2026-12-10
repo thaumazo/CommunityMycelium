@@ -2,7 +2,7 @@ from django.shortcuts import render, redirect
 from django.urls import reverse
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from apps.core.activation import is_locations_active
+from apps.core.activation import is_locations_active, is_stories_active
 from django.contrib.contenttypes.models import ContentType
 from apps.acl.utils import get_permitted_objects, get_permitted_object, is_permitted
 from apps.bookmarks.models import Bookmark
@@ -61,15 +61,16 @@ def community_detail_view(request, pk):
         community_locations = list(community.locations.filter(pk__in=permitted_location_ids).order_by("title"))
         community_location_count = len(community_locations)
 
+    stories_active = is_stories_active()
     community_content_type = ContentType.objects.get_for_model(Community)
     attached_story_ids = set(
         StoryAttachment.objects.filter(
             content_type=community_content_type,
             object_id=community.pk,
         ).values_list("story_id", flat=True)
-    )
+    ) if stories_active else set()
 
-    permitted_stories = get_permitted_objects(request.user, "view", Story)
+    permitted_stories = get_permitted_objects(request.user, "view", Story) if stories_active else Story.objects.none()
     if hasattr(permitted_stories, "filter"):
         community_stories = permitted_stories.filter(pk__in=attached_story_ids).order_by("-created_at")
         community_story_count = community_stories.count()
@@ -82,6 +83,8 @@ def community_detail_view(request, pk):
 
     active_tab = (request.GET.get("tab") or request.POST.get("active_tab") or "details").strip().lower()
     if active_tab == "locations" and not is_locations_active():
+        active_tab = "details"
+    if active_tab == "stories" and not stories_active:
         active_tab = "details"
 
     return render(

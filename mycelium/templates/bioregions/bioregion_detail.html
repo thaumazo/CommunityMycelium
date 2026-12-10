@@ -41,7 +41,7 @@
               <div class="tabs-container">
                 <ul class="tab-list">
                   <li class="tab {% if active_tab == 'details' or not active_tab %}active{% endif %}" data-tab="details">Details</li>
-                  <li class="tab {% if active_tab == 'stories' %}active{% endif %}" data-tab="stories">Stories <span class="ml-1 inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-xs">{{ bioregion_story_count }}</span></li>
+                  {% if stories_active %}<li class="tab {% if active_tab == 'stories' %}active{% endif %}" data-tab="stories">Stories <span class="ml-1 inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-xs">{{ bioregion_story_count }}</span></li>{% endif %}
                   {% if challenges_active %}<li class="tab {% if active_tab == 'challenges' %}active{% endif %}" data-tab="challenges">Challenges</li>{% endif %}
                   <li class="tab {% if active_tab == 'doughnut' %}active{% endif %}" data-tab="doughnut">Doughnuts</li>
                   <li class="tab {% if active_tab == 'people' %}active{% endif %}" data-tab="people">People</li>
@@ -118,10 +118,10 @@
                       <input type="checkbox" id="map-filter-people" checked class="h-3.5 w-3.5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500" />
                       <span>People</span>
                     </label>
-                    <label class="inline-flex items-center gap-1">
+                    {% if stories_active %}<label class="inline-flex items-center gap-1">
                       <input type="checkbox" id="map-filter-stories" checked class="h-3.5 w-3.5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500" />
                       <span>Stories</span>
-                    </label>
+                    </label>{% endif %}
                     {% endif %}
                     <button type="button" id="bioregion-map-fullscreen" class="px-2 py-1 rounded border border-gray-300 text-gray-700 hover:bg-gray-50">Fullscreen</button>
                   </div>
@@ -140,7 +140,7 @@
                 {% endif %}
               </div>
 
-              <div class="tab-content hidden" id="stories">
+              {% if stories_active %}<div class="tab-content hidden" id="stories">
                 <div class="flex items-center justify-between mb-3">
                   <h2 class="text-lg leading-6 font-medium text-gray-900">Stories</h2>
                   {% can request.user 'add' 'stories.story' as can_add_story %}
@@ -189,6 +189,7 @@
                   <p class="text-sm text-gray-500">No stories connected to this bioregion yet.</p>
                 {% endif %}
               </div>
+              {% endif %}
               {% else %}
               {# Anonymous users only see title and description #}
               <div class="py-4">

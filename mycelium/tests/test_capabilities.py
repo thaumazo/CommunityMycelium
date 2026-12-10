@@ -35,10 +35,158 @@ from apps.locations.forms import LocationForm
 from apps.metacrisis_facets.models import Metacrisis_facet, UserMetacrisisFacet
 from apps.projects.forms import ProjectForm
 from apps.projects.models import Project, ProjectCapitalIn, ProjectCapitalOut
-from apps.stories.models import Story, StoryAttachment
+from apps.socialroles.models import Socialrole, UserSocialrole
+from apps.stories.models import Story, StoryAttachment, StoryLink, StoryMedia
 from apps.stories.forms import StoryForm
 from apps.users.forms import UserForm
 from apps.users.models import BioregionRequest, UserInvite
+
+
+class StoriesActivationTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        User = get_user_model()
+        cls.admin = User.objects.create_superuser(
+            username="stories-admin", email="stories@example.com", password="test-password"
+        )
+        cls.staff = User.objects.create_user(username="stories-staff", is_staff=True)
+        cls.role = Socialrole.objects.create(title="Weaver")
+        cls.relation = UserSocialrole.objects.create(user=cls.admin, socialrole=cls.role)
+        cls.region = Bioregion.objects.create(title="Story Region", created_by=cls.admin, view_members=True)
+        cls.location = Location.objects.create(
+            title="Story Location", created_by=cls.admin, latitude=1, longitude=2
+        )
+        cls.location.bioregions.add(cls.region)
+        cls.community = Community.objects.create(title="Story Community", created_by=cls.admin)
+        cls.project = Project.objects.create(title="Story Move", created_by=cls.admin)
+        cls.capital = Capital.objects.create(title="Story Capital")
+        cls.capital_link = ProjectCapitalIn.objects.create(project=cls.project, capital=cls.capital)
+        cls.story = Story.objects.create(
+            title="A preserved narrative", created_by=cls.admin, primary_location=cls.location,
+            view_members=True,
+        )
+        cls.media = StoryMedia.objects.create(story=cls.story, media_type="video_url", url="https://example.com/video")
+        other_story = Story.objects.create(title="Related narrative", created_by=cls.admin)
+        cls.story_link = StoryLink.objects.create(from_story=cls.story, to_story=other_story)
+        for target in (cls.admin, cls.relation, cls.region, cls.community, cls.project, cls.capital_link):
+            StoryAttachment.objects.create(
+                story=cls.story, content_type=ContentType.objects.get_for_model(target),
+                object_id=target.pk, attachment_context="preserved context",
+            )
+        cls.bookmark = Bookmark.objects.create(
+            user=cls.admin, content_type=ContentType.objects.get_for_model(cls.story), object_id=cls.story.pk
+        )
+        cls.permission = ObjectPermission.objects.create(
+            user=cls.staff, content_type=ContentType.objects.get_for_model(cls.story),
+            object_id=cls.story.pk, action="view",
+        )
+
+    def set_active(self, capability, active):
+        CapabilityState.objects.update_or_create(capability_id=capability, defaults={"active": active})
+
+    def test_staff_catalog_and_superuser_activation(self):
+        url = reverse("core:capability_activation", args=["stories"])
+        self.client.force_login(self.staff)
+        entry = next(item for item in self.client.get(reverse("core:capability_list")).context["capabilities"]
+                     if item["capability"].id == "stories")
+        self.assertTrue(entry["managed"])
+        self.assertTrue(entry["active"])
+        self.assertEqual(self.client.post(url, {"action": "deactivate"}).status_code, 403)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.post(url, {"action": "deactivate"}).status_code, 302)
+        self.assertFalse(CapabilityState.objects.get(capability_id="stories").active)
+        self.assertEqual(self.client.post(url, {"action": "activate"}).status_code, 302)
+        self.assertTrue(CapabilityState.objects.get(capability_id="stories").active)
+
+    def test_routes_integrations_and_data_are_restored(self):
+        self.client.force_login(self.admin)
+        self.set_active("stories", False)
+        for route, args in (
+            ("story_list", []), ("story_create", []), ("story_attachment_options", []),
+            ("story_detail", [self.story.pk]), ("story_edit", [self.story.pk]),
+            ("story_delete", [self.story.pk]), ("story_add_media", [self.story.pk]),
+            ("story_delete_media", [self.media.pk]),
+        ):
+            with self.subTest(route=route):
+                self.assertEqual(self.client.get(reverse(route, args=args)).status_code, 404)
+        for route, args in (
+            ("move_story_import", [self.project.pk]),
+            ("move_story_visibility_bulk_update", [self.project.pk]),
+            ("move_story_visibility_update", [self.project.pk, self.story.pk]),
+            ("move_community_note_decision", [self.project.pk, self.story.pk]),
+        ):
+            with self.subTest(route=route):
+                self.assertEqual(self.client.post(reverse(route, args=args)).status_code, 404)
+
+        api = APIClient()
+        api.force_authenticate(self.admin)
+        self.assertEqual(api.get(reverse("story-list")).status_code, 404)
+        self.assertEqual(api.post(reverse("story-list"), {"title": "Blocked"}, format="json").status_code, 404)
+        self.assertEqual(api.get(reverse("story-detail", args=[self.story.pk])).status_code, 404)
+        self.assertEqual(api.patch(reverse("story-detail", args=[self.story.pk]), {"title": "Blocked"}, format="json").status_code, 404)
+        for route, obj in (
+            ("user_detail", self.admin), ("user_character", self.admin),
+            ("bioregion_detail", self.region), ("community_detail", self.community),
+            ("move_detail", self.project),
+        ):
+            response = self.client.get(reverse(route, args=[obj.pk]), {"tab": "stories"})
+            self.assertNotContains(response, self.story.title)
+            self.assertNotContains(response, reverse("story_create"))
+        move_page = self.client.get(reverse("move_detail", args=[self.project.pk]), {"tab": "community-notes"})
+        self.assertContains(move_page, self.capital.title)
+        self.assertNotContains(move_page, "Import Stories from JSON")
+        self.assertNotContains(move_page, "Community Notes")
+        self.assertEqual(move_page.context["active_tab"], "details")
+        self.assertContains(self.client.get(reverse("user_character", args=[self.admin.pk])), self.role.title)
+        region = self.client.get(reverse("bioregion_detail", args=[self.region.pk]))
+        self.assertEqual(region.context["map_stories_json"], [])
+        self.assertNotContains(region, 'id="map-filter-stories"')
+        self.assertNotContains(self.client.get(reverse("bookmark_list")), self.story.title)
+        self.assertEqual(self.client.post(reverse("bookmark_toggle", args=["stories", "story", self.story.pk])).status_code, 404)
+        self.assertEqual(StoryAttachment.objects.filter(story=self.story, attachment_context="preserved context").count(), 6)
+        self.assertTrue(Bookmark.objects.filter(pk=self.bookmark.pk).exists())
+        self.assertTrue(ObjectPermission.objects.filter(pk=self.permission.pk).exists())
+        self.assertTrue(StoryMedia.objects.filter(pk=self.media.pk, story=self.story).exists())
+        self.assertTrue(StoryLink.objects.filter(pk=self.story_link.pk, from_story=self.story).exists())
+        self.story.refresh_from_db()
+        self.assertEqual(self.story.primary_location_id, self.location.pk)
+        self.set_active("stories", True)
+        self.assertContains(self.client.get(reverse("user_character", args=[self.admin.pk])), self.story.title)
+        self.assertContains(self.client.get(reverse("bookmark_list")), self.story.title)
+        self.assertContains(self.client.get(reverse("move_detail", args=[self.project.pk])), "Import Stories from JSON")
+        self.assertEqual(api.get(reverse("story-list")).status_code, 200)
+        self.assertEqual(api.get(reverse("story-detail", args=[self.story.pk])).status_code, 200)
+        self.assertEqual(api.patch(reverse("story-detail", args=[self.story.pk]), {"title": "API edit"}, format="json").status_code, 200)
+
+    def test_onboarding_does_not_offer_or_create_unavailable_reflect_move(self):
+        self.admin.onboarding_status = self.admin.ONBOARDING_IN_PROGRESS
+        self.admin.onboarding_step = "activity"
+        self.admin.onboarding_skipped_sections = ["character", "metacrisis"]
+        self.admin.save()
+        self.client.force_login(self.admin)
+        self.set_active("stories", False)
+        self.assertNotContains(self.client.get(reverse("onboarding")), 'value="reflect"')
+        response = self.client.post(reverse("onboarding"), {"action_finish": "reflect"})
+        self.assertContains(response, "Stories is inactive")
+        self.admin.refresh_from_db()
+        self.assertEqual(self.admin.onboarding_status, self.admin.ONBOARDING_IN_PROGRESS)
+        self.assertFalse(Project.objects.filter(orientation_user=self.admin).exists())
+        self.assertEqual(self.client.post(reverse("onboarding"), {"action_finish": "explore"}).status_code, 302)
+        self.assertTrue(Project.objects.filter(orientation_user=self.admin).exists())
+
+    def test_stories_and_facets_switch_independently(self):
+        self.admin.user_metacrisis_facets.add(Metacrisis_facet.objects.create(title="Facet"))
+        self.client.force_login(self.admin)
+        for stories, facets in ((True, True), (False, True), (True, False), (False, False), (True, True)):
+            with self.subTest(stories=stories, facets=facets):
+                self.set_active("stories", stories)
+                self.set_active("metacrisis_facets", facets)
+                self.assertEqual(self.client.get(reverse("story_detail", args=[self.story.pk])).status_code, 200 if stories else 404)
+                character = self.client.get(reverse("user_character", args=[self.admin.pk]))
+                self.assertContains(character, self.role.title)
+                self.assertEqual(self.story.title in character.content.decode(), stories)
+                self.assertTrue(StoryAttachment.objects.filter(story=self.story, object_id=self.relation.pk,
+                    content_type=ContentType.objects.get_for_model(self.relation)).exists())
 
 
 class CapabilityDependencyTests(SimpleTestCase):

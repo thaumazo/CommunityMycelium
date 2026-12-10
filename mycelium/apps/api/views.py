@@ -9,7 +9,7 @@ from django.http import Http404
 
 from apps.acl.utils import get_permitted_objects
 from apps.bioregions.models import Bioregion
-from apps.core.activation import is_bioregions_active, is_challenges_active
+from apps.core.activation import is_bioregions_active, is_challenges_active, is_stories_active
 from apps.challenges.models import Challenge
 from apps.communities.models import Community
 from apps.projects.models import Project
@@ -285,13 +285,20 @@ class StoryViewSet(viewsets.ModelViewSet):
     serializer_class = StorySerializer
     permission_classes = [IsAuthenticated, ACLPermission]
 
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        if not is_stories_active():
+            raise Http404("Stories is inactive.")
+
     def get_queryset(self):
         """
         Return stories based on ACL permissions.
         """
         user = self.request.user
         permitted_stories = get_permitted_objects(user, "view", Story)
-        return permitted_stories
+        if hasattr(permitted_stories, "filter"):
+            return permitted_stories
+        return Story.objects.filter(pk__in=[story.pk for story in permitted_stories])
 
     def perform_create(self, serializer):
         """

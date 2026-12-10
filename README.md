@@ -113,7 +113,7 @@ are not checked. This is not an installer.
 
 Staff can view the partial catalog at `/core/capabilities/` or via the mobile
 navigation menu. Superusers can activate or deactivate Capitals, Locations,
-Bioregions, Challenges, and Metacrisis Facets there; all are active by default for existing installations. Deactivation hides
+Bioregions, Challenges, Metacrisis Facets, and Stories there; all are active by default for existing installations. Deactivation hides
 Capitals pages,
 Location and Move fields, Story connections, and favourites without deleting
 their data, and reactivation restores them. Deactivating Locations similarly
@@ -137,6 +137,13 @@ rejected while inactive. Bioregion Challenge imports must omit `facet_title`
 while inactive; existing Facet links are preserved. Orientation can be completed
 without Facets, and the Reflect starter Move uses an experience-based Story
 instead. Existing selections, progress, and attachments are retained.
+Deactivating Stories hides its pages and API, Story tabs and character
+attachments, Bioregion map overlays, favourites, and Move Story and community
+note controls. Existing Stories, media, links, attachments, and permissions are
+retained for reactivation. Orientation remains available, but its Reflect
+starter Move cannot be selected while Stories is inactive; existing Moves are
+not changed. This switch does not remove the Django app or provide a security
+boundary.
 Stories can also connect to a person's individual Social Role, Metacrisis Facet,
 or Pitfall from their character page or the Story connection chooser. These
 connections require permission to view and change that relationship; their

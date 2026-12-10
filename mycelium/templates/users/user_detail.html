@@ -37,7 +37,7 @@
               <div class="tabs-container">
                 <ul class="tab-list">
                   <li class="tab {% if active_tab == 'account' or not active_tab %}active{% endif %}" data-tab="account">Account</li>
-                  <li class="tab {% if active_tab == 'stories' %}active{% endif %}" data-tab="stories">Stories <span class="ml-1 inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-xs">{{ user_story_count }}</span></li>
+                  {% if stories_active %}<li class="tab {% if active_tab == 'stories' %}active{% endif %}" data-tab="stories">Stories <span class="ml-1 inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-xs">{{ user_story_count }}</span></li>{% endif %}
                   <li class="tab {% if active_tab == 'settings' or active_tab == 'visibility' %}active{% endif %}" data-tab="settings">Settings</li>
                   <li class="tab {% if active_tab == 'connections' %}active{% endif %}" data-tab="connections">Connections</li>
                   <li class="tab {% if active_tab == 'projects' %}active{% endif %}" data-tab="projects">Moves</li>
@@ -168,7 +168,7 @@
                 </dl>
               </div>
 
-              <div class="tab-content hidden" id="stories">
+              {% if stories_active %}<div class="tab-content hidden" id="stories">
                 <div class="flex items-center justify-between mb-3">
                   <h2 class="text-lg leading-6 font-medium text-gray-900">Stories</h2>
                   {% can request.user 'add' 'stories.story' as can_add_story %}
@@ -211,6 +211,7 @@
                 {% endif %}
               </div>
 
+              {% endif %}
               <!-- Settings Tab -->
               <div class="tab-content {% if active_tab and active_tab != 'settings' and active_tab != 'visibility' %}hidden{% endif %}" id="settings">
                 <h2 class="text-lg leading-6 font-medium text-gray-900 mb-4">Visibility</h2>

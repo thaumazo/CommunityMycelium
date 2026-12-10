@@ -240,6 +240,7 @@
                   <button type="submit" name="action_finish" value="explore" class="mt-5 w-full rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-500 cursor-pointer">Choose "Explore" &amp; Complete</button>
                 </div>
 
+                {% if stories_active %}
                 <!-- Reflect Card -->
                 <div class="rounded-lg border-2 border-indigo-200 bg-white p-5 shadow-sm flex flex-col justify-between hover:border-indigo-500 transition-colors">
                   <div>
@@ -254,6 +255,7 @@
                   </div>
                   <button type="submit" name="action_finish" value="reflect" class="mt-5 w-full rounded-md bg-indigo-600 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-500 cursor-pointer">Choose "Reflect" &amp; Complete</button>
                 </div>
+                {% endif %}
 
                 <!-- Connect Card -->
                 <div class="rounded-lg border-2 border-indigo-200 bg-white p-5 shadow-sm flex flex-col justify-between hover:border-indigo-500 transition-colors">

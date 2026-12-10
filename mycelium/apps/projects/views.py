@@ -11,7 +11,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
 from apps.acl.utils import get_permitted_objects, get_permitted_object, is_permitted
 from apps.bookmarks.models import Bookmark
-from apps.core.activation import capitals_required, is_capitals_active, is_locations_active
+from apps.core.activation import capitals_required, is_capitals_active, is_locations_active, is_stories_active, stories_required
 from .models import MoveStep, Project, ProjectCapitalIn, ProjectCapitalOut
 from .forms import MoveStepForm, ProjectForm
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -315,15 +315,16 @@ def project_detail_view(request, pk):
     story_attachments = {}
     community_note_attachments = {}
 
+    stories_active = is_stories_active()
     project_content_type = ContentType.objects.get_for_model(Project)
     project_attached_story_ids = set(
         StoryAttachment.objects.filter(
             content_type=project_content_type,
             object_id=project.pk,
         ).values_list("story_id", flat=True)
-    )
+    ) if stories_active else set()
 
-    permitted_project_stories = get_permitted_objects(request.user, "view", Story)
+    permitted_project_stories = get_permitted_objects(request.user, "view", Story) if stories_active else Story.objects.none()
     if hasattr(permitted_project_stories, "filter"):
         project_stories = permitted_project_stories.filter(pk__in=project_attached_story_ids).prefetch_related("attachments__content_type", "attachments__content_object").order_by("-created_at")
         project_story_count = project_stories.count()
@@ -340,6 +341,8 @@ def project_detail_view(request, pk):
     show_promoted_only = (request.GET.get("promoted_only") or "").strip().lower() in {"1", "true", "yes", "on"}
     active_tab = (request.GET.get("tab") or request.POST.get("active_tab") or "details").strip().lower()
     if active_tab == "locations" and not is_locations_active():
+        active_tab = "details"
+    if active_tab in ("stories", "community-notes") and not stories_active:
         active_tab = "details"
     
     # Helper function to filter stories by visibility for capital story sections
@@ -381,7 +384,7 @@ def project_detail_view(request, pk):
         return visible
     
     # Get stories for capitals in (attached to ProjectCapitalIn instances)
-    for project_capital in project_capitals_in:
+    for project_capital in (project_capitals_in if stories_active else ()):
         ct = ContentType.objects.get_for_model(project_capital)
         attachments = StoryAttachment.objects.filter(
             content_type=ct,
@@ -398,7 +401,7 @@ def project_detail_view(request, pk):
             community_note_attachments[f'capital_in_{project_capital.capital.id}'] = visible_notes
     
     # Get stories for capitals out (attached to ProjectCapitalOut instances)
-    for project_capital in project_capitals_out:
+    for project_capital in (project_capitals_out if stories_active else ()):
         ct = ContentType.objects.get_for_model(project_capital)
         attachments = StoryAttachment.objects.filter(
             content_type=ct,
@@ -429,7 +432,7 @@ def project_detail_view(request, pk):
         "can_submit_community_notes": can_submit_community_notes,
         "show_promoted_only": show_promoted_only,
         "active_tab": active_tab,
-        "story_import_schema": json.dumps(_project_story_import_schema_for(project), indent=2) if is_capitals_active() else "",
+        "story_import_schema": json.dumps(_project_story_import_schema_for(project), indent=2) if is_capitals_active() and stories_active else "",
     })
 
 
@@ -481,6 +484,7 @@ def move_step_review_view(request, pk, step_pk):
 
 @login_required
 @capitals_required
+@stories_required
 def project_community_note_decision_view(request, pk, story_pk):
     from apps.stories.models import Story
 
@@ -524,6 +528,7 @@ def project_community_note_decision_view(request, pk, story_pk):
 
 @login_required
 @capitals_required
+@stories_required
 def project_story_import_view(request, pk):
     from django.contrib.contenttypes.models import ContentType
     from apps.capitals.models import Capital
@@ -724,6 +729,7 @@ def project_story_import_view(request, pk):
 
 @login_required
 @capitals_required
+@stories_required
 def project_story_visibility_update_view(request, pk, story_pk):
     project = get_permitted_object(request.user, "change", Project, pk)
     if request.method != "POST":
@@ -751,6 +757,7 @@ def project_story_visibility_update_view(request, pk, story_pk):
 
 @login_required
 @capitals_required
+@stories_required
 def project_story_visibility_bulk_update_view(request, pk):
     project = get_permitted_object(request.user, "change", Project, pk)
     if request.method != "POST":

@@ -3,6 +3,7 @@ from apps.locations.capability import CAPABILITY as LOCATIONS
 from apps.bioregions.capability import CAPABILITY as BIOREGIONS
 from apps.challenges.capability import CAPABILITY as CHALLENGES
 from apps.metacrisis_facets.capability import CAPABILITY as METACRISIS_FACETS
+from apps.stories.capability import CAPABILITY as STORIES
 
 
-CAPABILITIES = (CAPITALS, LOCATIONS, BIOREGIONS, CHALLENGES, METACRISIS_FACETS)
+CAPABILITIES = (CAPITALS, LOCATIONS, BIOREGIONS, CHALLENGES, METACRISIS_FACETS, STORIES)

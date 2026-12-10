@@ -22,7 +22,8 @@ FACET_TARGETS = {
     ("metacrisis_facets", "metacrisis_facet"),
     ("metacrisis_facets", "usermetacrisisfacet"),
 }
-MANAGED_CAPABILITIES = frozenset({"capitals", "locations", "bioregions", "challenges", "metacrisis_facets"})
+STORY_TARGETS = {("stories", "story")}
+MANAGED_CAPABILITIES = frozenset({"capitals", "locations", "bioregions", "challenges", "metacrisis_facets", "stories"})
 
 
 def is_capability_active(capability_id):
@@ -52,6 +53,10 @@ def is_metacrisis_facets_active():
     return is_capability_active("metacrisis_facets")
 
 
+def is_stories_active():
+    return is_capability_active("stories")
+
+
 def managed_capability_states():
     stored = dict(
         CapabilityState.objects.filter(capability_id__in=MANAGED_CAPABILITIES)
@@ -73,6 +78,8 @@ def inactive_targets():
         targets.update(CHALLENGE_TARGETS)
     if not states["metacrisis_facets"]:
         targets.update(FACET_TARGETS)
+    if not states["stories"]:
+        targets.update(STORY_TARGETS)
     return targets
 
 
@@ -102,6 +109,7 @@ locations_required = capability_required("locations")
 bioregions_required = capability_required("bioregions")
 challenges_required = capability_required("challenges")
 metacrisis_facets_required = capability_required("metacrisis_facets")
+stories_required = capability_required("stories")
 
 
 def capability_context(request):
@@ -112,4 +120,5 @@ def capability_context(request):
         "bioregions_active": states["bioregions"],
         "challenges_active": states["challenges"],
         "metacrisis_facets_active": states["metacrisis_facets"],
+        "stories_active": states["stories"],
     }

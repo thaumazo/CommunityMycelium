@@ -2,7 +2,7 @@ from django.contrib.auth import authenticate, login, logout, get_user_model
 from django.shortcuts import get_object_or_404, render, redirect
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from apps.core.activation import is_locations_active, is_metacrisis_facets_active
+from apps.core.activation import is_locations_active, is_metacrisis_facets_active, is_stories_active
 from django.core.exceptions import PermissionDenied
 from django.contrib.contenttypes.models import ContentType
 from ..forms import LoginForm, RegisterForm, UserForm, UserPermissionForm
@@ -228,15 +228,16 @@ def user_detail_view(request, pk):
         user_locations = list(user.user_locations.filter(pk__in=permitted_location_ids).order_by("title"))
         user_location_count = len(user_locations)
 
+    stories_active = is_stories_active()
     user_content_type = ContentType.objects.get_for_model(User)
     attached_story_ids = set(
         StoryAttachment.objects.filter(
             content_type=user_content_type,
             object_id=user.pk,
         ).values_list("story_id", flat=True)
-    )
+    ) if stories_active else set()
 
-    permitted_stories = get_permitted_objects(request.user, "view", Story)
+    permitted_stories = get_permitted_objects(request.user, "view", Story) if stories_active else Story.objects.none()
     if hasattr(permitted_stories, "filter"):
         user_stories = permitted_stories.filter(pk__in=attached_story_ids).order_by("-created_at")
         user_story_count = user_stories.count()
@@ -289,6 +290,8 @@ def user_detail_view(request, pk):
     if active_tab == "locations" and not is_locations_active():
         active_tab = "account"
     if active_tab == "metacrisis" and not is_metacrisis_facets_active():
+        active_tab = "account"
+    if active_tab == "stories" and not stories_active:
         active_tab = "account"
 
     return render(request, "users/user_detail.html", {
@@ -453,7 +456,8 @@ def user_character_view(request, pk):
         return visible
     
     # Get stories for social roles (attached to UserSocialrole instances)
-    for user_socialrole in user_socialroles:
+    stories_active = is_stories_active()
+    for user_socialrole in (user_socialroles if stories_active else ()):
         ct = ContentType.objects.get_for_model(user_socialrole)
         attachments = StoryAttachment.objects.filter(
             content_type=ct,
@@ -466,7 +470,7 @@ def user_character_view(request, pk):
             story_attachments[f'socialrole_{user_socialrole.socialrole.id}'] = visible_stories
     
     # Get stories for metacrisis facets (attached to UserMetacrisisFacet instances)
-    for user_facet in user_metacrisis_facets:
+    for user_facet in (user_metacrisis_facets if stories_active else ()):
         ct = ContentType.objects.get_for_model(user_facet)
         attachments = StoryAttachment.objects.filter(
             content_type=ct,
@@ -478,7 +482,7 @@ def user_character_view(request, pk):
             story_attachments[f'metacrisis_facet_{user_facet.metacrisis_facet.id}'] = visible_stories
     
     # Get stories for maladaptives (attached to UserMaladaptive instances)
-    for user_maladaptive in user_maladaptives:
+    for user_maladaptive in (user_maladaptives if stories_active else ()):
         ct = ContentType.objects.get_for_model(user_maladaptive)
         attachments = StoryAttachment.objects.filter(
             content_type=ct,

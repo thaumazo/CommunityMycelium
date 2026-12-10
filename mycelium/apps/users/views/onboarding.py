@@ -6,7 +6,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.bioregions.models import Bioregion
-from apps.core.activation import is_bioregions_active, is_metacrisis_facets_active
+from apps.core.activation import is_bioregions_active, is_metacrisis_facets_active, is_stories_active
 from apps.commons.models import Commons, CommonsApplication, CommonsInvite
 from apps.acl.utils import get_permitted_objects
 from apps.projects.models import Project
@@ -186,7 +186,6 @@ def onboarding_view(request):
         if section == "metacrisis" and not facets_active:
             messages.info(request, "Metacrisis Facets is inactive; your existing selections are retained.")
             return redirect(f"{reverse('onboarding')}?section={_next_section(section)}")
-
         form = OnboardingForm(request.POST, instance=user, current_user=user)
         if action == "skip":
             if section not in skipped_sections:
@@ -227,7 +226,9 @@ def onboarding_view(request):
                 return redirect(f"{reverse('onboarding')}?section={_next_section(section)}")
 
         if action == "finish":
-            if not form.is_valid():
+            if starter_choice == "reflect" and not is_stories_active():
+                messages.error(request, "Stories is inactive; choose another starting Move.")
+            elif not form.is_valid():
                 messages.error(request, "Please correct the highlighted fields before completing orientation.")
             else:
                 missing = [

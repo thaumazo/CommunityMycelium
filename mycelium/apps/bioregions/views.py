@@ -12,7 +12,7 @@ from django.http import HttpResponse
 from django.core.cache import caches
 from django.conf import settings
 from apps.acl.utils import get_permitted_objects, get_permitted_object, is_permitted
-from apps.core.activation import is_challenges_active, is_locations_active, is_metacrisis_facets_active
+from apps.core.activation import is_challenges_active, is_locations_active, is_metacrisis_facets_active, is_stories_active
 from .models import Bioregion
 from .forms import BioregionForm
 from django.core.exceptions import PermissionDenied
@@ -339,15 +339,16 @@ def bioregion_detail_view(request, pk):
     if not locations_active:
         locations = Location.objects.none()
 
+    stories_active = is_stories_active()
     bioregion_content_type = ContentType.objects.get_for_model(Bioregion)
     attached_story_ids = StoryAttachment.objects.filter(
         content_type=bioregion_content_type,
         object_id=bioregion.pk,
-    ).values_list("story_id", flat=True)
+    ).values_list("story_id", flat=True) if stories_active else []
     attached_story_id_set = set(attached_story_ids)
 
     if request.user.is_authenticated:
-        permitted_stories = get_permitted_objects(request.user, "view", Story)
+        permitted_stories = get_permitted_objects(request.user, "view", Story) if stories_active else Story.objects.none()
         if hasattr(permitted_stories, "filter"):
             bioregion_stories = permitted_stories.filter(pk__in=attached_story_id_set).order_by("-created_at")
             bioregion_story_count = bioregion_stories.count()
@@ -437,7 +438,7 @@ def bioregion_detail_view(request, pk):
             "url": reverse("user_detail", kwargs={"pk": person.pk}),
         })
 
-    if not locations_active:
+    if not locations_active or not stories_active:
         stories_qs = Story.objects.none()
     elif request.user.is_authenticated:
         visible_stories = get_permitted_objects(request.user, "view", Story)
@@ -499,6 +500,8 @@ def bioregion_detail_view(request, pk):
     if active_tab == "locations" and not locations_active:
         active_tab = "details"
     if active_tab == "challenges" and not challenges_active:
+        active_tab = "details"
+    if active_tab == "stories" and not stories_active:
         active_tab = "details"
 
     return render(request, "bioregions/bioregion_detail.html", {

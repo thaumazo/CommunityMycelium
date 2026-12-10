@@ -33,8 +33,8 @@
                 <ul class="tab-list">
                   <li class="tab {% if active_tab == 'details' or not active_tab %}active{% endif %}" data-tab="details">Details</li>
                   <li class="tab {% if active_tab == 'steps' %}active{% endif %}" data-tab="steps">Steps <span class="ml-1 inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-xs">{{ move_steps|length }}</span></li>
-                  <li class="tab {% if active_tab == 'stories' %}active{% endif %}" data-tab="stories">Stories <span class="ml-1 inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-xs">{{ project_story_count }}</span></li>
-                  {% if is_project_admin_or_owner and capitals_active %}
+                  {% if stories_active %}<li class="tab {% if active_tab == 'stories' %}active{% endif %}" data-tab="stories">Stories <span class="ml-1 inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-xs">{{ project_story_count }}</span></li>{% endif %}
+                  {% if is_project_admin_or_owner and capitals_active and stories_active %}
                     <li class="tab {% if active_tab == 'community-notes' %}active{% endif %}" data-tab="community-notes">Community Notes</li>
                   {% endif %}
                   {% if locations_active %}<li class="tab {% if active_tab == 'locations' %}active{% endif %}" data-tab="locations">Locations <span class="ml-1 inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-xs">{{ project_location_count }}</span></li>{% endif %}
@@ -123,7 +123,7 @@
                 </dl>
 
                 {% can request.user 'change' project as can_manage_story_visibility_all %}
-                {% if can_manage_story_visibility_all and capitals_active %}
+                {% if can_manage_story_visibility_all and capitals_active and stories_active %}
                   {% url 'move_story_visibility_bulk_update' project.pk as project_story_visibility_bulk_url_all %}
                   {% if project_story_visibility_bulk_url_all %}
                     <div class="mt-6 mb-4 p-3 rounded-lg border border-gray-200 bg-gray-50">
@@ -158,14 +158,14 @@
                   <div class="mb-6">
                     <div class="flex items-center justify-between mb-4">
                       <h2 class="text-lg font-semibold text-gray-900">Capitals In</h2>
-                      <div class="flex items-center gap-2">
+                      {% if stories_active %}<div class="flex items-center gap-2">
                         <span class="text-xs text-gray-500">Story view:</span>
                         <a href="{{ request.path }}" class="text-xs px-2 py-1 rounded {% if not show_promoted_only %}bg-indigo-100 text-indigo-800{% else %}bg-gray-100 text-gray-700 hover:bg-gray-200{% endif %}">All</a>
                         <a href="{{ request.path }}?promoted_only=1" class="text-xs px-2 py-1 rounded {% if show_promoted_only %}bg-indigo-100 text-indigo-800{% else %}bg-gray-100 text-gray-700 hover:bg-gray-200{% endif %}">Promoted Notes</a>
-                      </div>
+                      </div>{% endif %}
                     </div>
                       {% can request.user 'change' project as can_manage_story_visibility_in %}
-                      {% if can_manage_story_visibility_in %}
+                      {% if can_manage_story_visibility_in and stories_active %}
                         {% url 'move_story_visibility_bulk_update' project.pk as project_story_visibility_bulk_url %}
                         {% if project_story_visibility_bulk_url %}
                           <form id="bulk-visibility-in-form" method="post" action="{{ project_story_visibility_bulk_url }}" class="mb-4 flex flex-wrap items-center gap-2">
@@ -203,7 +203,7 @@
                             <h3 class="text-base font-semibold text-gray-900">{{ project_capital.capital.title }}</h3>
                             {% can request.user 'change' project as check %}
                             <div class="flex items-center gap-2">
-                              {% if can_submit_community_notes %}
+                              {% if can_submit_community_notes and stories_active %}
                                 <a href="{% url 'story_create' %}?attach_to_type=projects.projectcapitalin&attach_to_id={{ project_capital.id }}&community_note=1&note_type=idea"
                                    class="text-xs px-2 py-1 bg-amber-100 text-amber-800 rounded hover:bg-amber-200 transition">
                                   + Add Idea
@@ -213,7 +213,7 @@
                                   + Add Offer
                                 </a>
                               {% endif %}
-                              {% if check %}
+                              {% if check and stories_active %}
                                 <a href="{% url 'story_create' %}?attach_to_type=projects.projectcapitalin&attach_to_id={{ project_capital.id }}"
                                    class="text-xs px-2 py-1 bg-indigo-100 text-indigo-700 rounded hover:bg-indigo-200 transition">
                                   + Add Story
@@ -293,7 +293,7 @@
                 <div class="mt-6">
                   <h2 class="text-lg font-semibold text-gray-900 mb-4">Capitals Out</h2>
                   {% can request.user 'change' project as can_manage_story_visibility_out %}
-                  {% if can_manage_story_visibility_out %}
+                  {% if can_manage_story_visibility_out and stories_active %}
                     {% url 'move_story_visibility_bulk_update' project.pk as project_story_visibility_bulk_url_out %}
                     {% if project_story_visibility_bulk_url_out %}
                       <form id="bulk-visibility-out-form" method="post" action="{{ project_story_visibility_bulk_url_out }}" class="mb-4 flex flex-wrap items-center gap-2">
@@ -331,7 +331,7 @@
                             <h3 class="text-base font-semibold text-gray-900">{{ project_capital.capital.title }}</h3>
                             {% can request.user 'change' project as check %}
                             <div class="flex items-center gap-2">
-                              {% if can_submit_community_notes %}
+                              {% if can_submit_community_notes and stories_active %}
                                 <a href="{% url 'story_create' %}?attach_to_type=projects.projectcapitalout&attach_to_id={{ project_capital.id }}&community_note=1&note_type=idea"
                                    class="text-xs px-2 py-1 bg-amber-100 text-amber-800 rounded hover:bg-amber-200 transition">
                                   + Add Idea
@@ -341,7 +341,7 @@
                                   + Add Offer
                                 </a>
                               {% endif %}
-                              {% if check %}
+                              {% if check and stories_active %}
                                 <a href="{% url 'story_create' %}?attach_to_type=projects.projectcapitalout&attach_to_id={{ project_capital.id }}"
                                    class="text-xs px-2 py-1 bg-indigo-100 text-indigo-700 rounded hover:bg-indigo-200 transition">
                                   + Add Story
@@ -419,7 +419,7 @@
 
               {% can request.user 'change' project as can_import_stories %}
               {% url 'move_story_import' project.pk as project_story_import_url %}
-              {% if can_import_stories and project_story_import_url and capitals_active %}
+              {% if can_import_stories and project_story_import_url and capitals_active and stories_active %}
                 <div class="mt-8 border border-gray-200 rounded-lg p-4 bg-gray-50">
                   <h2 class="text-lg font-semibold text-gray-900">Import Stories from JSON</h2>
                   <p class="text-sm text-gray-600 mt-1">
@@ -506,7 +506,7 @@
               {% endif %}
             </div>
 
-            <div class="tab-content {% if active_tab != 'stories' %}hidden{% endif %}" id="stories">
+            {% if stories_active %}<div class="tab-content {% if active_tab != 'stories' %}hidden{% endif %}" id="stories">
                 <div class="flex items-center justify-between mb-3">
                   <h2 class="text-lg leading-6 font-medium text-gray-900">Stories</h2>
                   {% can request.user 'add' 'stories.story' as can_add_story %}
@@ -556,7 +556,8 @@
                 {% endif %}
               </div>
 
-            {% if is_project_admin_or_owner and capitals_active %}
+            {% endif %}
+            {% if is_project_admin_or_owner and capitals_active and stories_active %}
               <div class="tab-content {% if active_tab != 'community-notes' %}hidden{% endif %}" id="community-notes">
                 <div class="space-y-6">
                   <div>
