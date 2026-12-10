@@ -185,7 +185,7 @@
               </div>
             </div>
 
-            {% endif %}<!-- Pitfalls Section -->
+            {% endif %}{% if pitfalls_active %}<!-- Pitfalls Section -->
             <div class="bg-white rounded-lg border-2 border-amber-700 p-4 shadow-md">
               <h2 class="text-xl font-bold text-amber-900 mb-4 border-b-2 border-amber-300 pb-2">Pitfalls</h2>
               <div class="space-y-6">
@@ -250,6 +250,7 @@
               </div>
             </div>
 
+            {% endif %}
           </div>
         </div>
       </div>

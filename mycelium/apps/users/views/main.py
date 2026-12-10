@@ -2,7 +2,7 @@ from django.contrib.auth import authenticate, login, logout, get_user_model
 from django.shortcuts import get_object_or_404, render, redirect
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from apps.core.activation import is_locations_active, is_metacrisis_facets_active, is_social_roles_active, is_stories_active
+from apps.core.activation import is_locations_active, is_metacrisis_facets_active, is_pitfalls_active, is_social_roles_active, is_stories_active
 from django.core.exceptions import PermissionDenied
 from django.contrib.contenttypes.models import ContentType
 from ..forms import LoginForm, RegisterForm, UserForm, UserPermissionForm
@@ -448,6 +448,8 @@ def user_character_view(request, pk):
     if not is_metacrisis_facets_active():
         user_metacrisis_facets = user_metacrisis_facets.none()
     user_maladaptives = UserMaladaptive.objects.filter(user=user_to_view).select_related('maladaptive')
+    if not is_pitfalls_active():
+        user_maladaptives = user_maladaptives.none()
     
     # Get stories attached to this user's character elements
     story_attachments = {}

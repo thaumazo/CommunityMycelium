@@ -32,6 +32,7 @@ from apps.core.capabilities import (
 from apps.core.models import CapabilityState
 from apps.locations.models import Location
 from apps.locations.forms import LocationForm
+from apps.maladaptives.models import Maladaptive, UserMaladaptive
 from apps.metacrisis_facets.models import Metacrisis_facet, UserMetacrisisFacet
 from apps.projects.forms import ProjectForm
 from apps.projects.models import Project, ProjectCapitalIn, ProjectCapitalOut
@@ -187,6 +188,203 @@ class StoriesActivationTests(TestCase):
                 self.assertEqual(self.story.title in character.content.decode(), stories)
                 self.assertTrue(StoryAttachment.objects.filter(story=self.story, object_id=self.relation.pk,
                     content_type=ContentType.objects.get_for_model(self.relation)).exists())
+
+
+class PitfallsActivationTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        User = get_user_model()
+        cls.admin = User.objects.create_superuser(
+            username="pitfall-admin", email="pitfall@example.com", password="test-password", full_name="Pitfall Admin"
+        )
+        cls.staff = User.objects.create_user(username="pitfall-staff", is_staff=True)
+        cls.pitfall = Maladaptive.objects.create(title="An example Pitfall")
+        cls.relation = UserMaladaptive.objects.create(user=cls.admin, maladaptive=cls.pitfall)
+        cls.story = Story.objects.create(title="A Pitfall story", created_by=cls.admin)
+        cls.attachment = StoryAttachment.objects.create(
+            story=cls.story, content_type=ContentType.objects.get_for_model(cls.relation),
+            object_id=cls.relation.pk, attachment_context="preserved context",
+        )
+        cls.bookmark = Bookmark.objects.create(
+            user=cls.admin, content_type=ContentType.objects.get_for_model(cls.pitfall), object_id=cls.pitfall.pk
+        )
+        cls.permission = ObjectPermission.objects.create(
+            user=cls.staff, content_type=ContentType.objects.get_for_model(cls.relation),
+            object_id=cls.relation.pk, action="view",
+        )
+
+    def set_active(self, capability, active):
+        CapabilityState.objects.update_or_create(capability_id=capability, defaults={"active": active})
+
+    def test_staff_catalog_and_superuser_activation(self):
+        url = reverse("core:capability_activation", args=["pitfalls"])
+        self.client.force_login(self.staff)
+        entry = next(item for item in self.client.get(reverse("core:capability_list")).context["capabilities"]
+                     if item["capability"].id == "pitfalls")
+        self.assertTrue(entry["managed"])
+        self.assertTrue(entry["active"])
+        self.assertEqual(self.client.post(url, {"action": "deactivate"}).status_code, 403)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.post(url, {"action": "deactivate"}).status_code, 302)
+        self.assertFalse(CapabilityState.objects.get(capability_id="pitfalls").active)
+        self.assertEqual(self.client.post(url, {"action": "activate"}).status_code, 302)
+        self.assertTrue(CapabilityState.objects.get(capability_id="pitfalls").active)
+
+    def test_routes_profile_forms_api_and_bookmarks_preserve_relationships(self):
+        self.client.force_login(self.admin)
+        self.set_active("pitfalls", False)
+        for route in ("maladaptive_list", "maladaptive_create"):
+            self.assertEqual(self.client.get(reverse(route)).status_code, 404)
+        for route in ("maladaptive_detail", "maladaptive_edit", "maladaptive_delete"):
+            self.assertEqual(self.client.get(reverse(route, args=[self.pitfall.pk])).status_code, 404)
+        for route, args in (
+            ("core:home", []), ("user_detail", [self.admin.pk]),
+            ("user_edit", [self.admin.pk]), ("user_character", [self.admin.pk]),
+        ):
+            page = self.client.get(reverse(route, args=args))
+            self.assertNotContains(page, self.pitfall.title)
+            self.assertNotContains(page, reverse("maladaptive_list"))
+        self.assertNotIn("user_maladaptives", self.client.get(reverse("user_edit", args=[self.admin.pk])).context["form"].fields)
+        form = UserForm(
+            {"username": self.admin.username, "email": self.admin.email, "full_name": "Updated"},
+            instance=self.admin, current_user=self.admin,
+        )
+        self.assertTrue(form.is_valid(), form.errors)
+        form.save()
+        response = self.client.post(reverse("user_edit", args=[self.admin.pk]), {
+            "username": self.admin.username, "email": self.admin.email,
+            "full_name": "Must not save", "user_maladaptives": self.pitfall.pk,
+        })
+        self.assertContains(response, "Pitfalls is inactive")
+        self.admin.refresh_from_db()
+        self.assertEqual(self.admin.full_name, "Updated")
+        api = APIClient()
+        api.force_authenticate(self.admin)
+        self.assertNotIn("user_maladaptives", api.get(reverse("api_user_me")).data)
+        for value in ([], [self.pitfall.pk], None):
+            response = api.patch(reverse("user-detail", args=[self.admin.pk]), {"user_maladaptives": value}, format="json")
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("user_maladaptives", response.data)
+        response = api.patch(reverse("user-detail", args=[self.admin.pk]), {"full_name": "API update"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(self.client.get(reverse("bookmark_list")), self.pitfall.title)
+        self.assertEqual(self.client.post(reverse("bookmark_toggle", args=["maladaptives", "maladaptive", self.pitfall.pk])).status_code, 404)
+        self.assertEqual(self.client.post(reverse("bookmark_toggle", args=["maladaptives", "usermaladaptive", self.relation.pk])).status_code, 404)
+        self.assertTrue(UserMaladaptive.objects.filter(pk=self.relation.pk).exists())
+        self.assertTrue(Bookmark.objects.filter(pk=self.bookmark.pk).exists())
+        self.assertTrue(ObjectPermission.objects.filter(pk=self.permission.pk).exists())
+        self.set_active("pitfalls", True)
+        self.assertContains(self.client.get(reverse("user_detail", args=[self.admin.pk])), self.pitfall.title)
+        self.assertContains(self.client.get(reverse("bookmark_list")), self.pitfall.title)
+        self.assertIn("user_maladaptives", UserSerializer(self.admin).fields)
+
+    def test_story_attachment_is_hidden_and_preserved_across_edits(self):
+        self.client.force_login(self.admin)
+        self.set_active("pitfalls", False)
+        self.assertNotContains(self.client.get(reverse("story_detail", args=[self.story.pk])), self.pitfall.title)
+        self.assertNotContains(self.client.get(reverse("story_edit", args=[self.story.pk])), 'value="user_maladaptive"')
+        self.assertEqual(self.client.get(reverse("story_attachment_options"), {"type": "user_maladaptive"}).json()["results"], [])
+        self.assertEqual(self.client.get(reverse("story_create"), {
+            "attach_to_type": "maladaptives.usermaladaptive", "attach_to_id": self.relation.pk,
+        }).status_code, 404)
+        self.assertEqual(self.client.get(reverse("story_list"), {
+            "attached_to": f"maladaptives.usermaladaptive:{self.relation.pk}",
+        }).status_code, 404)
+        response = self.client.post(reverse("story_edit", args=[self.story.pk]), {
+            "title": "Rejected", "created_by": self.admin.pk, "time_precision": "none",
+            "attachment_targets": f"maladaptives.usermaladaptive:{self.relation.pk}",
+        })
+        self.assertContains(response, "Capability is inactive")
+        self.assertEqual(self.client.post(reverse("story_edit", args=[self.story.pk]), {
+            "title": "Edited story", "created_by": self.admin.pk, "time_precision": "none", "attachment_targets": "",
+        }).status_code, 302)
+        self.attachment.refresh_from_db()
+        self.assertEqual(self.attachment.attachment_context, "preserved context")
+        self.set_active("pitfalls", True)
+        self.assertContains(self.client.get(reverse("story_detail", args=[self.story.pk])), self.pitfall.title)
+        self.assertContains(self.client.get(reverse("user_character", args=[self.admin.pk])), "Edited story")
+
+    def test_onboarding_skips_pitfalls_and_preserves_progress(self):
+        self.admin.onboarding_status = self.admin.ONBOARDING_IN_PROGRESS
+        self.admin.onboarding_step = "pitfalls"
+        self.admin.onboarding_completed_sections = ["pitfalls"]
+        self.admin.onboarding_skipped_sections = ["character", "metacrisis"]
+        self.admin.save()
+        self.client.force_login(self.admin)
+        self.set_active("pitfalls", False)
+        page = self.client.get(reverse("onboarding"))
+        self.assertEqual(page.context["current_section"], "commons")
+        self.assertNotContains(page, 'data-tab="pitfalls"')
+        self.assertNotContains(page, 'name="user_maladaptives"')
+        self.assertContains(page, "Story about a lesson learned")
+        self.assertEqual(self.client.post(reverse("onboarding"), {"action_save": "pitfalls"}).status_code, 302)
+        self.admin.refresh_from_db()
+        self.assertEqual(self.admin.onboarding_step, "pitfalls")
+        response = self.client.post(reverse("onboarding"), {
+            "action_save": "commons", "user_maladaptives": self.pitfall.pk,
+        })
+        self.assertContains(response, "Pitfalls is inactive")
+        self.assertTrue(UserMaladaptive.objects.filter(pk=self.relation.pk).exists())
+        self.assertEqual(self.client.post(reverse("onboarding"), {"action_save": "commons"}).status_code, 302)
+        self.assertTrue(UserMaladaptive.objects.filter(pk=self.relation.pk).exists())
+        self.assertEqual(self.client.post(reverse("onboarding"), {"action_finish": "reflect"}).status_code, 302)
+        self.admin.refresh_from_db()
+        self.assertEqual(self.admin.onboarding_status, self.admin.ONBOARDING_COMPLETED)
+        self.assertIn("pitfalls", self.admin.onboarding_completed_sections)
+        self.assertTrue(UserMaladaptive.objects.filter(pk=self.relation.pk).exists())
+        self.assertEqual(Project.objects.get(orientation_user=self.admin).steps.order_by("order")[2].title,
+                         "Write a story about a lesson learned")
+
+    def test_stories_and_pitfalls_switch_independently(self):
+        self.client.force_login(self.admin)
+        for stories, pitfalls in ((True, True), (False, True), (True, False), (False, False), (True, True)):
+            with self.subTest(stories=stories, pitfalls=pitfalls):
+                self.set_active("stories", stories)
+                self.set_active("pitfalls", pitfalls)
+                self.assertEqual(self.client.get(reverse("story_detail", args=[self.story.pk])).status_code, 200 if stories else 404)
+                self.assertEqual(self.client.get(reverse("maladaptive_list")).status_code, 200 if pitfalls else 404)
+                page = self.client.get(reverse("user_character", args=[self.admin.pk]))
+                self.assertEqual(self.pitfall.title in page.content.decode(), pitfalls)
+                self.assertEqual(self.story.title in page.content.decode(), stories and pitfalls)
+                self.assertTrue(StoryAttachment.objects.filter(pk=self.attachment.pk).exists())
+
+    def test_reflect_with_all_character_capabilities_inactive(self):
+        self.admin.onboarding_status = self.admin.ONBOARDING_IN_PROGRESS
+        self.admin.onboarding_completed_sections = ["pitfalls", "character", "metacrisis"]
+        self.admin.save()
+        self.client.force_login(self.admin)
+        for capability in ("pitfalls", "social_roles", "metacrisis_facets"):
+            self.set_active(capability, False)
+        page = self.client.get(reverse("onboarding"))
+        self.assertContains(page, "Story about an experience")
+        self.assertContains(page, "Story about how you contribute")
+        self.assertContains(page, "Story about a lesson learned")
+        self.assertEqual(self.client.post(reverse("onboarding"), {"action_finish": "reflect"}).status_code, 302)
+        self.admin.refresh_from_db()
+        self.assertEqual(self.admin.onboarding_status, self.admin.ONBOARDING_COMPLETED)
+        self.assertTrue({"pitfalls", "character", "metacrisis"} <= set(self.admin.onboarding_completed_sections))
+        titles = list(Project.objects.get(orientation_user=self.admin).steps.order_by("order").values_list("title", flat=True))
+        self.assertEqual(titles, ["Write a story about an experience", "Write a story about how you contribute",
+                                  "Write a story about a lesson learned"])
+
+    def test_reflect_steps_follow_all_character_capability_combinations(self):
+        from itertools import product
+        from apps.users.views.onboarding import _create_orientation_project
+
+        User = get_user_model()
+        for facets, roles, pitfalls in product((False, True), repeat=3):
+            with self.subTest(facets=facets, roles=roles, pitfalls=pitfalls):
+                self.set_active("metacrisis_facets", facets)
+                self.set_active("social_roles", roles)
+                self.set_active("pitfalls", pitfalls)
+                user = User.objects.create_user(username=f"reflect-{facets}-{roles}-{pitfalls}")
+                move = _create_orientation_project(user, "reflect")
+                titles = list(move.steps.order_by("order").values_list("title", flat=True))
+                self.assertEqual(titles, [
+                    "Write a story tagged to a Metacrisis facet" if facets else "Write a story about an experience",
+                    "Write a story tagged to a Social Role" if roles else "Write a story about how you contribute",
+                    "Write a story tagged to a Pitfall" if pitfalls else "Write a story about a lesson learned",
+                ])
 
 
 class SocialRolesActivationTests(TestCase):

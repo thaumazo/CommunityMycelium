@@ -10,6 +10,7 @@ from apps.socialroles.integration import SocialRoleFieldsMixin
 from apps.metacrisis_facets.models import Metacrisis_facet
 from apps.metacrisis_facets.integration import MetacrisisFacetFieldsMixin
 from apps.maladaptives.models import Maladaptive
+from apps.maladaptives.integration import PitfallFieldsMixin
 from apps.locations.models import Location
 from apps.locations.integration import LocationFieldsMixin
 from django.contrib.auth import get_user_model
@@ -94,7 +95,7 @@ class RegisterForm(forms.ModelForm):
 
         return user
 
-class OnboardingForm(SocialRoleFieldsMixin, MetacrisisFacetFieldsMixin, BioregionFieldsMixin, forms.ModelForm):
+class OnboardingForm(PitfallFieldsMixin, SocialRoleFieldsMixin, MetacrisisFacetFieldsMixin, BioregionFieldsMixin, forms.ModelForm):
     facet_fields = ("user_metacrisis_facets",)
     bioregion_fields = ("user_bioregions", "requested_bioregion_title", "requested_bioregion_description")
     requested_bioregion_title = forms.CharField(
@@ -149,13 +150,14 @@ class OnboardingForm(SocialRoleFieldsMixin, MetacrisisFacetFieldsMixin, Bioregio
             self.fields["user_socialroles"].queryset = Socialrole.objects.all().order_by("title")
         if "user_metacrisis_facets" in self.fields:
             self.fields["user_metacrisis_facets"].queryset = Metacrisis_facet.objects.all().order_by("title")
-        self.fields["user_maladaptives"].queryset = Maladaptive.objects.all().order_by("title")
+        if "user_maladaptives" in self.fields:
+            self.fields["user_maladaptives"].queryset = Maladaptive.objects.all().order_by("title")
 
         from apps.commons.utils import get_user_commons_queryset
         self.fields["visible_to_commons"].queryset = get_user_commons_queryset(current_user)
 
 
-class UserForm(SocialRoleFieldsMixin, MetacrisisFacetFieldsMixin, LocationFieldsMixin, BioregionFieldsMixin, forms.ModelForm):
+class UserForm(PitfallFieldsMixin, SocialRoleFieldsMixin, MetacrisisFacetFieldsMixin, LocationFieldsMixin, BioregionFieldsMixin, forms.ModelForm):
     facet_fields = ("user_metacrisis_facets",)
     locations_field = "user_locations"
     bioregion_fields = ("user_bioregions",)

@@ -133,7 +133,7 @@
                     {% if metacrisis_facets_active %}<option value="metacrisis_facet">Metacrisis Facet</option>{% endif %}
                     {% if social_roles_active %}<option value="user_socialrole">Person's Social Role</option>{% endif %}
                     {% if metacrisis_facets_active %}<option value="user_metacrisis_facet">Person's Metacrisis Facet</option>{% endif %}
-                    <option value="user_maladaptive">Person's Pitfall</option>
+                    {% if pitfalls_active %}<option value="user_maladaptive">Person's Pitfall</option>{% endif %}
                     {% if locations_active %}<option value="location">Location</option>{% endif %}
                   </select>
                 </div>

@@ -309,12 +309,12 @@
                   <span class="flex-1 ms-3 whitespace-nowrap">Social Change Roles</span>
                 </a>
               </li>{% endif %}
-              <li>
+              {% if pitfalls_active %}<li>
                 <a href="{% url 'maladaptive_list' %}" class="{% active_class 'maladaptive_*' 'bg-gray-200' %} flex items-center p-2 text-gray-900 rounded-lg hover:bg-gray-100">
                   {% include '_icons/maladaptives.html' %}
                   <span class="flex-1 ms-3 whitespace-nowrap">Maladaptive Schemas</span>
                 </a>
-              </li>
+              </li>{% endif %}
               {% if capitals_active %}<li>
                 <a href="{% url 'capital_list' %}" class="{% active_class 'capital_*' 'bg-gray-200' %} flex items-center p-2 text-gray-900 rounded-lg hover:bg-gray-100">
                   {% include '_icons/capitals.html' %}

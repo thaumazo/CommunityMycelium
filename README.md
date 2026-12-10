@@ -113,7 +113,7 @@ are not checked. This is not an installer.
 
 Staff can view the partial catalog at `/core/capabilities/` or via the mobile
 navigation menu. Superusers can activate or deactivate Capitals, Locations,
-Bioregions, Challenges, Metacrisis Facets, Stories, and Social Roles there; all are active by default for existing installations. Deactivation hides
+Bioregions, Challenges, Metacrisis Facets, Stories, Social Roles, and Pitfalls there; all are active by default for existing installations. Deactivation hides
 Capitals pages,
 Location and Move fields, Story connections, and favourites without deleting
 their data, and reactivation restores them. Deactivating Locations similarly
@@ -150,6 +150,12 @@ or the API are rejected while inactive. Existing selections, relationship IDs,
 permissions, progress, and Story attachments are retained. Orientation remains
 available without Social Roles, and its Reflect Move uses a contribution-based
 Story instead. Stories and Social Roles can be activated independently.
+Deactivating Pitfalls hides its pages, profile and orientation selections, Story
+connections, and favourites. Explicit Pitfall changes through forms or the API
+are rejected while inactive. Existing selections, relationship IDs, permissions,
+progress, and Story attachments are retained. Orientation remains available and
+its Reflect Move uses a lesson-based Story instead. Stories and Pitfalls can be
+activated independently.
 Stories can also connect to a person's individual Social Role, Metacrisis Facet,
 or Pitfall from their character page or the Story connection chooser. These
 connections require permission to view and change that relationship; their
