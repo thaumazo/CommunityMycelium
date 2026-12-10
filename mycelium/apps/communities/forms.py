@@ -2,14 +2,16 @@ from django import forms
 from django.contrib.auth import get_user_model
 from .models import Community
 from apps.locations.models import Location
+from apps.locations.integration import LocationFieldsMixin
 from apps.bioregions.models import Bioregion
 from apps.bioregions.utils import get_visible_bioregion_queryset
+from apps.bioregions.integration import BioregionFieldsMixin
 from apps.users.utils import get_visible_user_queryset
 
 User = get_user_model()
 
 
-class CommunityForm(forms.ModelForm):
+class CommunityForm(LocationFieldsMixin, BioregionFieldsMixin, forms.ModelForm):
     picture = forms.ImageField(
         required=False,
         label="Representative Image",
@@ -73,12 +75,13 @@ class CommunityForm(forms.ModelForm):
     def __init__(self, *args, current_user=None, **kwargs):
         super().__init__(*args, **kwargs)
 
-        visible_bioregions = get_visible_bioregion_queryset(current_user)
-        if self.instance.pk:
-            visible_bioregions = visible_bioregions | Bioregion.objects.filter(
-                pk__in=self.instance.bioregions.values_list("pk", flat=True)
-            )
-        self.fields["bioregions"].queryset = visible_bioregions.distinct()
+        if "bioregions" in self.fields:
+            visible_bioregions = get_visible_bioregion_queryset(current_user)
+            if self.instance.pk:
+                visible_bioregions = visible_bioregions | Bioregion.objects.filter(
+                    pk__in=self.instance.bioregions.values_list("pk", flat=True)
+                )
+            self.fields["bioregions"].queryset = visible_bioregions.distinct()
 
         visible_users = get_visible_user_queryset(current_user)
         for field_name in ("owners", "admins", "members"):

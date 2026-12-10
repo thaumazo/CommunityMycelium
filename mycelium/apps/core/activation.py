@@ -12,34 +12,83 @@ CAPITAL_TARGETS = {
     ("projects", "projectcapitalout"),
     ("locations", "locationcapital"),
 }
+LOCATION_TARGETS = {
+    ("locations", "location"),
+    ("locations", "locationcapital"),
+}
+BIOREGION_TARGETS = {("bioregions", "bioregion")}
+MANAGED_CAPABILITIES = frozenset({"capitals", "locations", "bioregions"})
 
 
-def is_capitals_target(app_label, model_name):
-    return (app_label, model_name) in CAPITAL_TARGETS
-
-
-def without_capitals_targets(queryset):
-    return queryset.exclude(
-        Q(content_type__app_label="capitals", content_type__model="capital")
-        | Q(content_type__app_label="projects", content_type__model__in=("projectcapitalin", "projectcapitalout"))
-        | Q(content_type__app_label="locations", content_type__model="locationcapital")
-    )
-
-
-def is_capitals_active():
-    active = CapabilityState.objects.filter(capability_id="capitals").values_list("active", flat=True).first()
+def is_capability_active(capability_id):
+    if capability_id not in MANAGED_CAPABILITIES:
+        raise ValueError(f"Activation is not managed for {capability_id!r}.")
+    active = CapabilityState.objects.filter(capability_id=capability_id).values_list("active", flat=True).first()
     return active if active is not None else True
 
 
-def capitals_required(view):
-    @wraps(view)
-    def wrapped(request, *args, **kwargs):
-        if not is_capitals_active():
-            raise Http404("Capitals is inactive.")
-        return view(request, *args, **kwargs)
+def is_capitals_active():
+    return is_capability_active("capitals")
 
-    return wrapped
+
+def is_locations_active():
+    return is_capability_active("locations")
+
+
+def is_bioregions_active():
+    return is_capability_active("bioregions")
+
+
+def managed_capability_states():
+    stored = dict(
+        CapabilityState.objects.filter(capability_id__in=MANAGED_CAPABILITIES)
+        .values_list("capability_id", "active")
+    )
+    return {capability_id: stored.get(capability_id, True) for capability_id in MANAGED_CAPABILITIES}
+
+
+def inactive_targets():
+    states = managed_capability_states()
+    targets = set()
+    if not states["capitals"]:
+        targets.update(CAPITAL_TARGETS)
+    if not states["locations"]:
+        targets.update(LOCATION_TARGETS)
+    if not states["bioregions"]:
+        targets.update(BIOREGION_TARGETS)
+    return targets
+
+
+def without_inactive_targets(queryset, targets):
+    if not targets:
+        return queryset
+    condition = Q()
+    for app_label, model_name in targets:
+        condition |= Q(content_type__app_label=app_label, content_type__model=model_name)
+    return queryset.exclude(condition)
+
+
+def capability_required(capability_id):
+    def decorator(view):
+        @wraps(view)
+        def wrapped(request, *args, **kwargs):
+            if not is_capability_active(capability_id):
+                raise Http404(f"{capability_id.capitalize()} is inactive.")
+            return view(request, *args, **kwargs)
+
+        return wrapped
+    return decorator
+
+
+capitals_required = capability_required("capitals")
+locations_required = capability_required("locations")
+bioregions_required = capability_required("bioregions")
 
 
 def capability_context(request):
-    return {"capitals_active": is_capitals_active()}
+    states = managed_capability_states()
+    return {
+        "capitals_active": states["capitals"],
+        "locations_active": states["locations"],
+        "bioregions_active": states["bioregions"],
+    }

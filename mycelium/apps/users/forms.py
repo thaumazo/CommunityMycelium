@@ -1,6 +1,7 @@
 from django import forms
 from apps.bioregions.models import Bioregion
 from apps.bioregions.utils import get_visible_bioregion_queryset
+from apps.bioregions.integration import BioregionFieldsMixin
 from apps.users.utils import get_visible_user_queryset
 from apps.communities.models import Community
 from apps.relationships.models import Relationship
@@ -8,6 +9,7 @@ from apps.socialroles.models import Socialrole
 from apps.metacrisis_facets.models import Metacrisis_facet
 from apps.maladaptives.models import Maladaptive
 from apps.locations.models import Location
+from apps.locations.integration import LocationFieldsMixin
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import AuthenticationForm
 from django.contrib.auth.models import Group
@@ -90,7 +92,8 @@ class RegisterForm(forms.ModelForm):
 
         return user
 
-class OnboardingForm(forms.ModelForm):
+class OnboardingForm(BioregionFieldsMixin, forms.ModelForm):
+    bioregion_fields = ("user_bioregions", "requested_bioregion_title", "requested_bioregion_description")
     requested_bioregion_title = forms.CharField(
         required=False,
         label="Request a new bioregion",
@@ -137,7 +140,8 @@ class OnboardingForm(forms.ModelForm):
 
     def __init__(self, *args, current_user=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["user_bioregions"].queryset = get_visible_bioregion_queryset(current_user).distinct().order_by("title")
+        if "user_bioregions" in self.fields:
+            self.fields["user_bioregions"].queryset = get_visible_bioregion_queryset(current_user).distinct().order_by("title")
         self.fields["user_socialroles"].queryset = Socialrole.objects.all().order_by("title")
         self.fields["user_metacrisis_facets"].queryset = Metacrisis_facet.objects.all().order_by("title")
         self.fields["user_maladaptives"].queryset = Maladaptive.objects.all().order_by("title")
@@ -146,7 +150,9 @@ class OnboardingForm(forms.ModelForm):
         self.fields["visible_to_commons"].queryset = get_user_commons_queryset(current_user)
 
 
-class UserForm(forms.ModelForm):
+class UserForm(LocationFieldsMixin, BioregionFieldsMixin, forms.ModelForm):
+    locations_field = "user_locations"
+    bioregion_fields = ("user_bioregions",)
     full_name = forms.CharField(
         widget=forms.TextInput(),
         label="Full Name",
@@ -365,12 +371,13 @@ class UserForm(forms.ModelForm):
             self.fields["ai_pollination"].initial = self.instance.ai_pollination
             self.fields["website_theme"].initial = self.instance.website_theme
 
-        visible_bioregions = get_visible_bioregion_queryset(self.current_user)
-        if self.instance.pk:
-            visible_bioregions = visible_bioregions | Bioregion.objects.filter(
-                pk__in=self.instance.user_bioregions.values_list("pk", flat=True)
-            )
-        self.fields["user_bioregions"].queryset = visible_bioregions.distinct()
+        if "user_bioregions" in self.fields:
+            visible_bioregions = get_visible_bioregion_queryset(self.current_user)
+            if self.instance.pk:
+                visible_bioregions = visible_bioregions | Bioregion.objects.filter(
+                    pk__in=self.instance.user_bioregions.values_list("pk", flat=True)
+                )
+            self.fields["user_bioregions"].queryset = visible_bioregions.distinct()
 
         # If editing, don't allow "invited_by" to be self
         invited_by_queryset = get_visible_user_queryset(self.current_user)

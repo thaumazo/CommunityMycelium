@@ -8,7 +8,7 @@ from django.http import JsonResponse
 from django.http import Http404
 from django.db.models import Q
 from django.db import transaction
-from apps.core.activation import is_capitals_active, is_capitals_target, without_capitals_targets
+from apps.core.activation import inactive_targets, is_bioregions_active, is_capitals_active, is_locations_active, without_inactive_targets
 from apps.acl.utils import get_permitted_objects, get_permitted_object, is_permitted
 from apps.utils.pagination import paginate_queryset
 from apps.utils.form_tokens import get_form_token, validate_form_token
@@ -93,8 +93,12 @@ def _attachment_type_config():
             "search": ["title", "description", "address"],
         },
     }
+    if not is_bioregions_active():
+        del config["bioregion"]
     if not is_capitals_active():
         del config["capital"]
+    if not is_locations_active():
+        del config["location"]
     return config
 
 
@@ -272,13 +276,12 @@ def _sync_story_contexts(story, cleaned_data, user):
     linked_story_ids = _parse_linked_story_ids(cleaned_data.get("linked_story_ids", ""))
     link_relation = cleaned_data.get("story_link_relation") or StoryLink.RELATION_CONTINUATION
 
-    existing = StoryAttachment.objects.filter(story=story)
-    if not is_capitals_active():
-        existing = without_capitals_targets(existing)
+    hidden_targets = inactive_targets()
+    existing = without_inactive_targets(StoryAttachment.objects.filter(story=story), hidden_targets)
     existing.delete()
     for app_label, model_name, object_id in attachment_targets:
-        if not is_capitals_active() and is_capitals_target(app_label, model_name):
-            raise ValidationError("Capitals is inactive; its attachments cannot be changed.")
+        if (app_label, model_name) in hidden_targets:
+            raise ValidationError("The target Capability is inactive; its attachments cannot be changed.")
         if not StoryAttachment.is_attachable_content_type(app_label, model_name):
             raise ValidationError(f"Attachments to {app_label}.{model_name} are not allowed.")
 
@@ -341,8 +344,8 @@ def story_list_view(request):
             app_label, model_name = model_part.split(".", 1)
             object_id = int(object_id_part)
 
-            if not is_capitals_active() and is_capitals_target(app_label, model_name):
-                raise Http404("Capitals is inactive.")
+            if (app_label, model_name) in inactive_targets():
+                raise Http404("The target Capability is inactive.")
             if StoryAttachment.is_attachable_content_type(app_label, model_name):
                 content_type = ContentType.objects.get(app_label=app_label, model=model_name)
                 attachment_story_ids = StoryAttachment.objects.filter(
@@ -435,8 +438,8 @@ def story_create_view(request):
     if attach_to_type and attach_to_id:
         try:
             app_label, model_name = attach_to_type.split('.')
-            if not is_capitals_active() and is_capitals_target(app_label, model_name):
-                raise Http404("Capitals is inactive.")
+            if (app_label, model_name) in inactive_targets():
+                raise Http404("The target Capability is inactive.")
             content_type = ContentType.objects.get(
                 app_label=app_label,
                 model=model_name

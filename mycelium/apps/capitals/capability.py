@@ -14,7 +14,7 @@ CAPABILITY = Capability(
         CapabilityIntegration(
             target="locations",
             description="Locations can be associated with Capitals.",
-            current_state="Currently coupled: Location relationship models and migrations require Capitals. The integration is hidden while Capitals is inactive.",
+            current_state="Currently coupled: Location relationship models and migrations require Capitals. The integration requires both Capabilities to be active.",
         ),
         CapabilityIntegration(
             target="stories",

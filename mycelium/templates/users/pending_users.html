@@ -48,12 +48,12 @@
                               {% endif %}
                             </dd>
                           </div>
-                          <div class="flex">
+                          {% if bioregions_active %}<div class="flex">
                             <dt class="text-sm font-medium text-gray-500 w-32">Invite Bioregion:</dt>
                             {% with invite=pending_invites_by_user|get_item:user.id %}
                               <dd class="text-sm text-gray-900">{{ invite.bioregion.title|default:"Not specified" }}</dd>
                             {% endwith %}
-                          </div>
+                          </div>{% endif %}
                         </dl>
                       </div>
                       <div class="flex space-x-2 ml-4">

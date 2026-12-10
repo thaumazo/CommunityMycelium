@@ -20,7 +20,7 @@
     <span class="capability-notice-icon" aria-hidden="true">i</span>
     <div>
       <strong>A work in progress</strong>
-      <p>Capitals can be activated or deactivated by a superuser. Deactivation retains its data and connections. Download, version, and update status are not yet tracked; other Capabilities are not managed here yet.</p>
+      <p>Capitals, Locations and Bioregions can be activated or deactivated by a superuser. Deactivation retains their data and connections. Download, version, and update status are not yet tracked; other Capabilities are not managed here yet.</p>
     </div>
   </div>
 
@@ -43,10 +43,10 @@
         </div>
       </div>
       <div class="capability-controls">
-        {% if entry.capability.id == 'capitals' %}
+        {% if entry.managed %}
           <span class="capability-readonly">{% if entry.active %}Active{% else %}Inactive{% endif %}</span>
           {% if request.user.is_superuser %}
-            <form method="post" action="{% url 'core:capability_activation' entry.capability.id %}"{% if entry.active %} onsubmit="return confirm('Deactivate Capitals? Its data and connections will be retained, but Capitals features will be unavailable until reactivated.');"{% endif %}>
+            <form method="post" action="{% url 'core:capability_activation' entry.capability.id %}"{% if entry.active %} onsubmit="return confirm('Deactivate {{ entry.capability.id|capfirst|escapejs }}? Its data and connections will be retained, but its features will be unavailable until reactivated.');"{% endif %}>
               {% csrf_token %}
               <button class="capability-action" type="submit" name="action" value="{% if entry.active %}deactivate{% else %}activate{% endif %}">{% if entry.active %}Deactivate{% else %}Activate{% endif %}</button>
             </form>

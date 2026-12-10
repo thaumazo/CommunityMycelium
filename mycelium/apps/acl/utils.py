@@ -687,8 +687,18 @@ def get_permitted_objects(user, action, model_class):
         return list(get_visible_commons_queryset(user).distinct())
     
     if model_class == Challenge and action == "view" and user.is_authenticated:
-        # All authenticated users can view challenges with a related bioregion
-        return list(model_class.objects.filter(related_bioregion__isnull=False))
+        from django.db.models import Q
+        content_type = ContentType.objects.get_for_model(model_class)
+        if user.has_perm("challenges.view_challenge") or ModelPermission.objects.filter(
+            user=user, action="view", content_type=content_type
+        ).exists():
+            return list(model_class.objects.all())
+        permission_ids = ObjectPermission.objects.filter(
+            user=user, action="view", content_type=content_type
+        ).values_list("object_id", flat=True)
+        return list(model_class.objects.filter(
+            Q(related_bioregion__isnull=False) | Q(created_by=user) | Q(pk__in=permission_ids)
+        ).distinct())
 
     if model_class in (Capital, Socialrole, Metacrisis_facet, Maladaptive) and action == "view" and user.is_authenticated:
         # Reference/taxonomy content is visible to all authenticated members

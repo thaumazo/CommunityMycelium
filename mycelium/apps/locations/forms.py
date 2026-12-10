@@ -3,9 +3,10 @@ from .models import Location
 from apps.capitals.location_forms import LocationCapitalsFormMixin
 from apps.bioregions.models import Bioregion
 from apps.bioregions.utils import get_visible_bioregion_queryset
+from apps.bioregions.integration import BioregionFieldsMixin
 
 
-class LocationForm(LocationCapitalsFormMixin, forms.ModelForm):
+class LocationForm(LocationCapitalsFormMixin, BioregionFieldsMixin, forms.ModelForm):
     picture = forms.ImageField(
         required=False,
         label="Location Image",
@@ -57,12 +58,13 @@ class LocationForm(LocationCapitalsFormMixin, forms.ModelForm):
     def __init__(self, *args, current_user=None, **kwargs):
         super().__init__(*args, **kwargs)
 
-        visible_bioregions = get_visible_bioregion_queryset(current_user)
-        if self.instance.pk:
-            visible_bioregions = visible_bioregions | Bioregion.objects.filter(
-                pk__in=self.instance.bioregions.values_list("pk", flat=True)
-            )
-        self.fields["bioregions"].queryset = visible_bioregions.distinct()
+        if "bioregions" in self.fields:
+            visible_bioregions = get_visible_bioregion_queryset(current_user)
+            if self.instance.pk:
+                visible_bioregions = visible_bioregions | Bioregion.objects.filter(
+                    pk__in=self.instance.bioregions.values_list("pk", flat=True)
+                )
+            self.fields["bioregions"].queryset = visible_bioregions.distinct()
 
     def save(self, commit=True):
         location = super().save(commit=False)

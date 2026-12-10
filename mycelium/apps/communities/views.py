@@ -2,6 +2,7 @@ from django.shortcuts import render, redirect
 from django.urls import reverse
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from apps.core.activation import is_locations_active
 from django.contrib.contenttypes.models import ContentType
 from apps.acl.utils import get_permitted_objects, get_permitted_object, is_permitted
 from apps.bookmarks.models import Bookmark
@@ -80,6 +81,8 @@ def community_detail_view(request, pk):
         community_stories_preview = community_stories[:3]
 
     active_tab = (request.GET.get("tab") or request.POST.get("active_tab") or "details").strip().lower()
+    if active_tab == "locations" and not is_locations_active():
+        active_tab = "details"
 
     return render(
         request,

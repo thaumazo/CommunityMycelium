@@ -6,6 +6,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from apps.bioregions.models import Bioregion
+from apps.core.activation import is_bioregions_active
 from apps.commons.models import Commons, CommonsApplication, CommonsInvite
 from apps.acl.utils import get_permitted_objects
 from apps.projects.models import Project
@@ -247,7 +248,7 @@ def onboarding_view(request):
     if form.is_bound and form.is_valid():
         selected_bioregions = form.cleaned_data.get("user_bioregions") or selected_bioregions
     available_commons = get_permitted_objects(user, "view", Commons)
-    if hasattr(available_commons, "filter") and selected_bioregions.exists():
+    if is_bioregions_active() and hasattr(available_commons, "filter") and selected_bioregions.exists():
         available_commons = available_commons.filter(bioregion__in=selected_bioregions).distinct()
 
     requested_section = (request.GET.get("section") or "").strip().lower()

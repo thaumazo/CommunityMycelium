@@ -6,7 +6,7 @@ from django.http import Http404, HttpResponseBadRequest
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST, require_safe
 
-from apps.core.activation import is_capitals_active
+from apps.core.activation import MANAGED_CAPABILITIES, is_capability_active
 from apps.core.capabilities import CapabilityError, check_installed_apps, resolve_capabilities
 from apps.core.capability_catalog import CAPABILITIES
 from apps.core.models import CapabilityState
@@ -21,7 +21,8 @@ def capability_list(request):
     for capability in CAPABILITIES:
         capabilities.append({
             "capability": capability,
-            "active": is_capitals_active() if capability.id == "capitals" else None,
+            "managed": capability.id in MANAGED_CAPABILITIES,
+            "active": is_capability_active(capability.id) if capability.id in MANAGED_CAPABILITIES else None,
             "apps": [
                 {"name": name, "installed": apps.is_installed(name)}
                 for name in capability.apps
@@ -52,7 +53,7 @@ def capability_list(request):
 def capability_activation(request, capability_id):
     if not request.user.is_superuser:
         raise PermissionDenied
-    if capability_id != "capitals" or not any(c.id == capability_id for c in CAPABILITIES):
+    if capability_id not in MANAGED_CAPABILITIES or not any(c.id == capability_id for c in CAPABILITIES):
         raise Http404("Activation is not available for this Capability.")
     action = request.POST.get("action")
     if action not in ("activate", "deactivate"):
@@ -67,10 +68,10 @@ def capability_activation(request, capability_id):
             messages.error(request, str(exc))
             return redirect("core:capability_list")
     elif any(capability_id in c.requires for c in CAPABILITIES):
-        messages.error(request, "A catalogued Capability requires Capitals; deactivation is not supported.")
+        messages.error(request, f"A catalogued Capability requires {capability_id.capitalize()}; deactivation is not supported.")
         return redirect("core:capability_list")
     CapabilityState.objects.update_or_create(
         capability_id=capability_id, defaults={"active": action == "activate"}
     )
-    messages.success(request, f"Capitals {'activated' if action == 'activate' else 'deactivated'}.")
+    messages.success(request, f"{capability_id.capitalize()} {'activated' if action == 'activate' else 'deactivated'}.")
     return redirect("core:capability_list")

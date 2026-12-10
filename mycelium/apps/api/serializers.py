@@ -2,6 +2,7 @@ from rest_framework import serializers
 from django.contrib.auth import get_user_model
 from apps.bioregions.models import Bioregion
 from apps.bioregions.utils import get_visible_bioregion_queryset
+from apps.core.activation import is_bioregions_active
 from apps.challenges.models import Challenge
 from apps.communities.models import Community
 from apps.projects.models import Project
@@ -15,10 +16,24 @@ from apps.maladaptives.models import Maladaptive
 User = get_user_model()
 
 
-class UserSerializer(serializers.ModelSerializer):
+class BioregionFieldsSerializerMixin:
+    bioregion_input_fields = ()
+
+    def to_internal_value(self, data):
+        if not is_bioregions_active():
+            unavailable = [field for field in self.bioregion_input_fields if field in data]
+            if unavailable:
+                raise serializers.ValidationError({
+                    field: "Bioregions is inactive." for field in unavailable
+                })
+        return super().to_internal_value(data)
+
+
+class UserSerializer(BioregionFieldsSerializerMixin, serializers.ModelSerializer):
     """
     Serializer for User model.
     """
+    bioregion_input_fields = ("user_bioregions",)
     user_bioregions = serializers.PrimaryKeyRelatedField(
         many=True, queryset=Bioregion.objects.all(), required=False
     )
@@ -43,6 +58,10 @@ class UserSerializer(serializers.ModelSerializer):
 
     def get_fields(self):
         fields = super().get_fields()
+        if not is_bioregions_active():
+            fields.pop("user_bioregions", None)
+            fields.pop("user_bioregions_detail", None)
+            return fields
         request = self.context.get("request")
         requesting_user = getattr(request, "user", None)
         visible_bioregions = get_visible_bioregion_queryset(requesting_user)
@@ -199,10 +218,11 @@ class BioregionSerializer(serializers.ModelSerializer):
         return None
 
 
-class CommunitySerializer(serializers.ModelSerializer):
+class CommunitySerializer(BioregionFieldsSerializerMixin, serializers.ModelSerializer):
     """
     Serializer for Community model.
     """
+    bioregion_input_fields = ("bioregions",)
     created_by_detail = serializers.SerializerMethodField()
     members_detail = serializers.SerializerMethodField()
     bioregions_detail = serializers.SerializerMethodField()
@@ -229,6 +249,10 @@ class CommunitySerializer(serializers.ModelSerializer):
 
     def get_fields(self):
         fields = super().get_fields()
+        if not is_bioregions_active():
+            fields.pop("bioregions", None)
+            fields.pop("bioregions_detail", None)
+            return fields
         request = self.context.get("request")
         requesting_user = getattr(request, "user", None)
         visible_bioregions = get_visible_bioregion_queryset(requesting_user)
@@ -268,10 +292,11 @@ class CommunitySerializer(serializers.ModelSerializer):
         ]
 
 
-class ProjectSerializer(serializers.ModelSerializer):
+class ProjectSerializer(BioregionFieldsSerializerMixin, serializers.ModelSerializer):
     """
     Serializer for Project model.
     """
+    bioregion_input_fields = ("bioregions",)
     created_by_detail = serializers.SerializerMethodField()
     members_detail = serializers.SerializerMethodField()
 
@@ -294,6 +319,9 @@ class ProjectSerializer(serializers.ModelSerializer):
 
     def get_fields(self):
         fields = super().get_fields()
+        if not is_bioregions_active():
+            fields.pop("bioregions", None)
+            return fields
         request = self.context.get("request")
         requesting_user = getattr(request, "user", None)
         visible_bioregions = get_visible_bioregion_queryset(requesting_user)
@@ -398,10 +426,11 @@ class StorySerializer(serializers.ModelSerializer):
 
 
 
-class ChallengeSerializer(serializers.ModelSerializer):
+class ChallengeSerializer(BioregionFieldsSerializerMixin, serializers.ModelSerializer):
     """
     Serializer for Challenge model.
     """
+    bioregion_input_fields = ("related_bioregion",)
     created_by_detail = serializers.SerializerMethodField()
     related_bioregion_detail = serializers.SerializerMethodField()
     related_facet_detail = serializers.SerializerMethodField()
@@ -430,6 +459,10 @@ class ChallengeSerializer(serializers.ModelSerializer):
 
     def get_fields(self):
         fields = super().get_fields()
+        if not is_bioregions_active():
+            fields.pop("related_bioregion", None)
+            fields.pop("related_bioregion_detail", None)
+            return fields
         request = self.context.get("request")
         requesting_user = getattr(request, "user", None)
         visible_bioregions = get_visible_bioregion_queryset(requesting_user)

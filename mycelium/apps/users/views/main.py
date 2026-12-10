@@ -2,6 +2,7 @@ from django.contrib.auth import authenticate, login, logout, get_user_model
 from django.shortcuts import get_object_or_404, render, redirect
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from apps.core.activation import is_locations_active
 from django.core.exceptions import PermissionDenied
 from django.contrib.contenttypes.models import ContentType
 from ..forms import LoginForm, RegisterForm, UserForm, UserPermissionForm
@@ -285,6 +286,8 @@ def user_detail_view(request, pk):
         invite_bioregions = []
 
     active_tab = (request.GET.get("tab") or request.POST.get("active_tab") or "account").strip().lower()
+    if active_tab == "locations" and not is_locations_active():
+        active_tab = "account"
 
     return render(request, "users/user_detail.html", {
         "user": user,
@@ -580,6 +583,7 @@ def reject_user_view(request, pk):
 def create_invite_view(request):
     from apps.users.models import UserInvite
     from apps.bioregions.models import Bioregion
+    from apps.core.activation import is_bioregions_active
 
     if not _can_invite_people(request.user):
         raise PermissionDenied
@@ -587,21 +591,23 @@ def create_invite_view(request):
     if request.method != "POST":
         return redirect("user_detail", pk=request.user.pk)
 
-    bioregion_id = (request.POST.get("bioregion") or "").strip()
-    if not bioregion_id:
-        messages.error(request, "Select a bioregion for the invitation.")
-        return redirect("user_detail", pk=request.user.pk)
-
-    try:
-        bioregion = Bioregion.objects.get(pk=bioregion_id)
-    except Bioregion.DoesNotExist:
-        messages.error(request, "Selected bioregion was not found.")
-        return redirect("user_detail", pk=request.user.pk)
-
-    if not (request.user.is_superuser or request.user.is_admin()):
-        if not request.user.user_bioregions.filter(pk=bioregion.pk).exists():
-            messages.error(request, "You can only create invites for your own bioregions.")
+    bioregion = None
+    if is_bioregions_active():
+        bioregion_id = (request.POST.get("bioregion") or "").strip()
+        if not bioregion_id:
+            messages.error(request, "Select a bioregion for the invitation.")
             return redirect("user_detail", pk=request.user.pk)
+
+        try:
+            bioregion = Bioregion.objects.get(pk=bioregion_id)
+        except Bioregion.DoesNotExist:
+            messages.error(request, "Selected bioregion was not found.")
+            return redirect("user_detail", pk=request.user.pk)
+
+        if not (request.user.is_superuser or request.user.is_admin()):
+            if not request.user.user_bioregions.filter(pk=bioregion.pk).exists():
+                messages.error(request, "You can only create invites for your own bioregions.")
+                return redirect("user_detail", pk=request.user.pk)
 
     token = secrets.token_urlsafe(24)
     invite = UserInvite.objects.create(
@@ -618,5 +624,6 @@ def create_invite_view(request):
         invite.requested_commons.set(allowed_commons)
 
     invite_url = request.build_absolute_uri(reverse("register_with_token", kwargs={"token": invite.token}))
-    messages.success(request, f"Invite created for bioregion '{bioregion.title}'. Share this link: {invite_url}")
+    description = f" for bioregion '{bioregion.title}'" if bioregion else ""
+    messages.success(request, f"Invite created{description}. Share this link: {invite_url}")
     return redirect("user_detail", pk=request.user.pk)

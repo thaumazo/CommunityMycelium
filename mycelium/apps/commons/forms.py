@@ -3,12 +3,14 @@ from django.contrib.auth import get_user_model
 from .models import Commons
 from apps.bioregions.models import Bioregion
 from apps.bioregions.utils import get_visible_bioregion_queryset
+from apps.bioregions.integration import BioregionFieldsMixin
 from apps.users.utils import get_visible_user_queryset
 
 User = get_user_model()
 
 
-class CommonsForm(forms.ModelForm):
+class CommonsForm(BioregionFieldsMixin, forms.ModelForm):
+    bioregion_fields = ("bioregion",)
     owners = forms.ModelMultipleChoiceField(
         queryset=User.objects.order_by("username"),
         required=False,
@@ -94,11 +96,12 @@ class CommonsForm(forms.ModelForm):
                 )
             self.fields[field_name].queryset = field_users.distinct().order_by("username")
 
-        visible_bioregions = get_visible_bioregion_queryset(current_user)
-        if self.instance.pk and self.instance.bioregion_id:
-            visible_bioregions = visible_bioregions | Bioregion.objects.filter(pk=self.instance.bioregion_id)
-        self.fields["bioregion"].queryset = visible_bioregions.distinct().order_by("title")
-        self.fields["bioregion"].required = False
+        if "bioregion" in self.fields:
+            visible_bioregions = get_visible_bioregion_queryset(current_user)
+            if self.instance.pk and self.instance.bioregion_id:
+                visible_bioregions = visible_bioregions | Bioregion.objects.filter(pk=self.instance.bioregion_id)
+            self.fields["bioregion"].queryset = visible_bioregions.distinct().order_by("title")
+            self.fields["bioregion"].required = False
 
 
 class CommonsApplicationForm(forms.Form):

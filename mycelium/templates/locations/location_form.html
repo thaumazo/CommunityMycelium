@@ -30,7 +30,7 @@
                   <ul class="tab-list">
                     <li class="tab active" data-tab="details">Details</li>
                     <li class="tab" data-tab="visibility">Visibility</li>
-                    <li class="tab" data-tab="bioregions">Bioregions</li>
+                    {% if bioregions_active %}<li class="tab" data-tab="bioregions">Bioregions</li>{% endif %}
                     {% if capitals_active %}<li class="tab" data-tab="capitals">Capitals</li>{% endif %}
                   </ul>
                 </div>
@@ -151,6 +151,7 @@
                   </div>
                 </div>
 
+                {% if bioregions_active %}
                 <!-- Bioregions Tab -->
                 <div class="tab-content hidden" id="bioregions">
                   <div class="space-y-4">
@@ -174,6 +175,7 @@
                   </div>
                 </div>
 
+                {% endif %}
                 {% if capitals_active %}
                 <!-- Capitals Tab -->
                 <div class="tab-content hidden" id="capitals">

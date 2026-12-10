@@ -4,7 +4,7 @@ from django.contrib.contenttypes.fields import GenericForeignKey, GenericRelatio
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from apps.acl.models import ObjectPermission
-from apps.core.activation import is_capitals_active, without_capitals_targets
+from apps.core.activation import inactive_targets, without_inactive_targets
 
 User = get_user_model()
 
@@ -160,7 +160,7 @@ class Story(models.Model):
     @property
     def visible_attachments(self):
         attachments = self.attachments.select_related("content_type")
-        return attachments if is_capitals_active() else without_capitals_targets(attachments)
+        return without_inactive_targets(attachments, inactive_targets())
 
     @property
     def relevant_tags(self):

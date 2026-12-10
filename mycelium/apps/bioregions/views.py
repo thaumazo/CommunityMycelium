@@ -12,6 +12,7 @@ from django.http import HttpResponse
 from django.core.cache import caches
 from django.conf import settings
 from apps.acl.utils import get_permitted_objects, get_permitted_object, is_permitted
+from apps.core.activation import is_locations_active
 from .models import Bioregion
 from .forms import BioregionForm
 from django.core.exceptions import PermissionDenied
@@ -327,6 +328,10 @@ def bioregion_detail_view(request, pk):
         projects = Project.objects.filter(bioregions=bioregion, view_public=True)
         people = UserModel.objects.filter(user_bioregions=bioregion, view_public=True)
 
+    locations_active = is_locations_active()
+    if not locations_active:
+        locations = Location.objects.none()
+
     bioregion_content_type = ContentType.objects.get_for_model(Bioregion)
     attached_story_ids = StoryAttachment.objects.filter(
         content_type=bioregion_content_type,
@@ -368,7 +373,7 @@ def bioregion_detail_view(request, pk):
         })
 
     map_projects = []
-    for project in projects.select_related("primary_location"):
+    for project in (projects.select_related("primary_location") if locations_active else []):
         primary_location = project.primary_location
         if not primary_location:
             continue
@@ -386,7 +391,7 @@ def bioregion_detail_view(request, pk):
         })
 
     map_communities = []
-    for community in communities.select_related("primary_location"):
+    for community in (communities.select_related("primary_location") if locations_active else []):
         primary_location = community.primary_location
         if not primary_location:
             continue
@@ -404,7 +409,7 @@ def bioregion_detail_view(request, pk):
         })
 
     map_people = []
-    for person in people.select_related("primary_location"):
+    for person in (people.select_related("primary_location") if locations_active else []):
         primary_location = person.primary_location
         if not primary_location:
             continue
@@ -421,7 +426,9 @@ def bioregion_detail_view(request, pk):
             "url": reverse("user_detail", kwargs={"pk": person.pk}),
         })
 
-    if request.user.is_authenticated:
+    if not locations_active:
+        stories_qs = Story.objects.none()
+    elif request.user.is_authenticated:
         visible_stories = get_permitted_objects(request.user, "view", Story)
         if hasattr(visible_stories, "filter"):
             stories_qs = visible_stories.select_related("primary_location").prefetch_related("locations", "attachments__content_type", "attachments__content_object")
@@ -478,6 +485,8 @@ def bioregion_detail_view(request, pk):
         })
 
     active_tab = (request.GET.get("tab") or request.POST.get("active_tab") or "details").strip().lower()
+    if active_tab == "locations" and not locations_active:
+        active_tab = "details"
 
     return render(request, "bioregions/bioregion_detail.html", {
         "bioregion": bioregion,

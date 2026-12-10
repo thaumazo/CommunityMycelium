@@ -199,7 +199,7 @@
             </div>
           {% endif %}
 
-          {% if story.primary_location or story.locations.all %}
+          {% if locations_active and story.primary_location or locations_active and story.locations.all %}
             <div class="mb-6">
               <h2 class="text-lg font-semibold text-gray-900 mb-4">Locations</h2>
               <div class="space-y-2">

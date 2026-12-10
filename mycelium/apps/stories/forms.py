@@ -2,10 +2,11 @@ from django import forms
 from .models import Story, StoryMedia, StoryLink
 from apps.locations.models import Location
 from apps.commons.utils import get_selectable_commons_queryset
-from apps.core.activation import is_capitals_active, is_capitals_target
+from apps.core.activation import inactive_targets
+from apps.locations.integration import LocationFieldsMixin
 
 
-class StoryForm(forms.ModelForm):
+class StoryForm(LocationFieldsMixin, forms.ModelForm):
     view_members = forms.BooleanField(
         required=False,
         initial=False,
@@ -103,11 +104,9 @@ class StoryForm(forms.ModelForm):
         instance = getattr(self, "instance", None)
         if instance and instance.pk:
             attachment_lines = []
-            capitals_active = is_capitals_active()
+            hidden_targets = inactive_targets()
             for attachment in instance.attachments.all():
-                if not capitals_active and is_capitals_target(
-                    attachment.content_type.app_label, attachment.content_type.model
-                ):
+                if (attachment.content_type.app_label, attachment.content_type.model) in hidden_targets:
                     continue
                 attachment_lines.append(
                     f"{attachment.content_type.app_label}.{attachment.content_type.model}:{attachment.object_id}"

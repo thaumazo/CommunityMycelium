@@ -43,7 +43,7 @@
                       <!-- Challenge Title & Creator -->
                       <div class="">
                         <!-- Challenge Title -->
-                        <h3 class="text-lg font-medium text-indigo-600"><a href="{% url 'challenge_detail' challenge.pk %}" class="hover:text-indigo-900 hover:underline">{{ challenge.related_bioregion }}: {{ challenge.title }}</a></h3>
+                        <h3 class="text-lg font-medium text-indigo-600"><a href="{% url 'challenge_detail' challenge.pk %}" class="hover:text-indigo-900 hover:underline">{% if bioregions_active and challenge.related_bioregion %}{{ challenge.related_bioregion }}: {% endif %}{{ challenge.title }}</a></h3>
 
                       </div>
 

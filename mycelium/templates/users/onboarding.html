@@ -57,8 +57,9 @@
 
             <div class="tab-content {% if current_section != 'place' %}hidden{% endif %}" id="place">
               <h2 class="text-xl font-semibold text-gray-900">Choose your place</h2>
-              <p class="mt-1 text-sm text-gray-600">Choose an existing bioregion, or request one for an administrator to review.</p>
+              {% if bioregions_active %}<p class="mt-1 text-sm text-gray-600">Choose an existing bioregion, or request one for an administrator to review.</p>{% endif %}
               <div class="mt-5 space-y-5">
+                {% if bioregions_active %}
                 <div>
                   <label class="block text-sm font-medium text-gray-700">Bioregions</label>
                   <div class="mt-2 space-y-2">
@@ -79,6 +80,7 @@
                   <label for="{{ form.requested_bioregion_description.id_for_label }}" class="mt-4 block text-sm font-medium text-gray-700">{{ form.requested_bioregion_description.label }}</label>
                   {{ form.requested_bioregion_description }}
                 </div>
+                {% endif %}
                 <div class="border-t border-gray-200 pt-5">
                   <label for="{{ form.home_location_title.id_for_label }}" class="block text-sm font-medium text-gray-700">{{ form.home_location_title.label }}</label>
                   {{ form.home_location_title }}
@@ -193,7 +195,7 @@
                       <div class="border-t border-gray-200 pt-3 first:border-t-0 first:pt-0">
                         <h4 class="font-semibold text-gray-900">{{ commons.title }}</h4>
                         {% if commons.description %}<p class="mt-1 text-sm text-gray-600">{{ commons.description|striptags|truncatewords:35 }}</p>{% endif %}
-                        {% if commons.bioregion %}<p class="mt-1 text-xs text-gray-500">Bioregion: {{ commons.bioregion.title }}</p>{% endif %}
+                        {% if bioregions_active and commons.bioregion %}<p class="mt-1 text-xs text-gray-500">Bioregion: {{ commons.bioregion.title }}</p>{% endif %}
                         <a href="{% url 'commons_detail' commons.pk %}" class="mt-2 inline-block text-sm font-semibold text-indigo-600 hover:underline">View and request to join</a>
                       </div>
                     {% endfor %}

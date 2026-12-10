@@ -42,7 +42,7 @@
           <div class="flex items-start justify-between">
             <div>
               <p class="text-sm font-medium text-indigo-600"><a href="{% url 'commons_detail' commons.pk %}" class="hover:underline">{{ commons.title }}</a></p>
-              {% if commons.bioregion %}
+              {% if bioregions_active and commons.bioregion %}
                 <p class="text-xs text-gray-400">{{ commons.bioregion.title }}</p>
               {% endif %}
             </div>

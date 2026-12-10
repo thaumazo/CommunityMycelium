@@ -44,7 +44,7 @@
                 <ul class="tab-list">
                   <li class="tab {% if active_tab == 'details' or not active_tab %}active{% endif %}" data-tab="details">Details</li>
                   <li class="tab {% if active_tab == 'stories' %}active{% endif %}" data-tab="stories">Stories <span class="ml-1 inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-xs">{{ community_story_count }}</span></li>
-                  <li class="tab {% if active_tab == 'locations' %}active{% endif %}" data-tab="locations">Locations <span class="ml-1 inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-xs">{{ community_location_count }}</span></li>
+                  {% if locations_active %}<li class="tab {% if active_tab == 'locations' %}active{% endif %}" data-tab="locations">Locations <span class="ml-1 inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-xs">{{ community_location_count }}</span></li>{% endif %}
                   <li class="tab {% if active_tab == 'visibility' %}active{% endif %}" data-tab="visibility">Visibility</li>
                   <li class="tab {% if active_tab == 'connections' %}active{% endif %}" data-tab="connections">Connections</li>
                 </ul>
@@ -127,6 +127,7 @@
                 {% endif %}
               </div>
 
+              {% if locations_active %}
               <div class="tab-content hidden" id="locations">
                 <div class="flex items-center justify-between mb-3">
                   <h2 class="text-lg leading-6 font-medium text-gray-900">Locations</h2>
@@ -167,6 +168,7 @@
                   </ul>
                 </div>
               </div>
+              {% endif %}
 
               <!-- Visibility Tab -->
               <div class="tab-content hidden" id="visibility">
@@ -185,7 +187,7 @@
               <!-- Connections Tab -->
               <div class="tab-content hidden" id="connections">
                 <dl class="divide-y divide-gray-200">
-                  <div class="py-4 sm:grid sm:grid-cols-3 sm:gap-4">
+                  {% if bioregions_active %}<div class="py-4 sm:grid sm:grid-cols-3 sm:gap-4">
                     <dt class="text-sm font-medium text-gray-500">Bioregions</dt>
                     <dd class="mt-1 text-sm text-gray-900 sm:mt-0 sm:col-span-2">
                       {% for bioregion in community.bioregions.all %}
@@ -194,7 +196,7 @@
                         <span class="text-gray-400">None</span>
                       {% endfor %}
                     </dd>
-                  </div>
+                  </div>{% endif %}
                 </dl>
               </div>
             </div>

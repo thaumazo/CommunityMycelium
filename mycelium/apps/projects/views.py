@@ -11,7 +11,7 @@ from django.contrib.auth.decorators import login_required
 from django.contrib.contenttypes.models import ContentType
 from apps.acl.utils import get_permitted_objects, get_permitted_object, is_permitted
 from apps.bookmarks.models import Bookmark
-from apps.core.activation import capitals_required, is_capitals_active
+from apps.core.activation import capitals_required, is_capitals_active, is_locations_active
 from .models import MoveStep, Project, ProjectCapitalIn, ProjectCapitalOut
 from .forms import MoveStepForm, ProjectForm
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -339,6 +339,8 @@ def project_detail_view(request, pk):
     can_submit_community_notes = _can_submit_project_community_notes(request.user, project)
     show_promoted_only = (request.GET.get("promoted_only") or "").strip().lower() in {"1", "true", "yes", "on"}
     active_tab = (request.GET.get("tab") or request.POST.get("active_tab") or "details").strip().lower()
+    if active_tab == "locations" and not is_locations_active():
+        active_tab = "details"
     
     # Helper function to filter stories by visibility for capital story sections
     def get_visible_capital_attachments(attachments):

@@ -5,12 +5,22 @@ from django.contrib.auth import get_user_model
 from django.contrib.contenttypes.models import ContentType
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.http import QueryDict
 from django.test import Client, SimpleTestCase, TestCase
 from django.urls import reverse
+from rest_framework.test import APIClient
 
 from apps.acl.models import ObjectPermission
+from apps.api.serializers import ChallengeSerializer, CommunitySerializer, ProjectSerializer, UserSerializer
 from apps.bookmarks.models import Bookmark
+from apps.bioregions.models import Bioregion
 from apps.capitals.models import Capital
+from apps.challenges.forms import ChallengeForm
+from apps.challenges.models import Challenge
+from apps.commons.forms import CommonsForm
+from apps.commons.models import Commons
+from apps.communities.forms import CommunityForm
+from apps.communities.models import Community
 from apps.core.capabilities import (
     Capability,
     CapabilityError,
@@ -20,8 +30,13 @@ from apps.core.capabilities import (
 )
 from apps.core.models import CapabilityState
 from apps.locations.models import Location
+from apps.locations.forms import LocationForm
+from apps.projects.forms import ProjectForm
 from apps.projects.models import Project, ProjectCapitalIn, ProjectCapitalOut
 from apps.stories.models import Story, StoryAttachment
+from apps.stories.forms import StoryForm
+from apps.users.forms import UserForm
+from apps.users.models import BioregionRequest, UserInvite
 
 
 class CapabilityDependencyTests(SimpleTestCase):
@@ -105,8 +120,11 @@ class CapabilityCatalogViewTests(TestCase):
         self.assertContains(response, "Locations")
         self.assertContains(response, "Coordination")
         self.assertContains(response, "Stories")
-        self.assertContains(response, "not yet catalogued", count=3)
-        self.assertContains(response, "Currently coupled", count=3)
+        self.assertContains(response, "not yet catalogued")
+        self.assertContains(response, "Currently coupled")
+        by_id = {entry["capability"].id: entry for entry in response.context["capabilities"]}
+        self.assertTrue(by_id["locations"]["managed"])
+        self.assertTrue(next(i for i in by_id["capitals"]["integrations"] if i["details"].target == "locations")["catalogued"])
         self.assertEqual(self.client.post(url).status_code, 405)
 
     def test_reverse_relationships_and_missing_apps_are_reported(self):
@@ -250,3 +268,394 @@ class CapabilityCatalogViewTests(TestCase):
         self.assertContains(self.client.get(reverse("story_detail", args=[story.pk])), capital.title)
         self.assertContains(self.client.get(reverse("bookmark_list")), capital.title)
         self.assertEqual(self.client.get(location_url).context["form"].fields["capitals"].initial, [capital.pk])
+
+
+class LocationsActivationTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        User = get_user_model()
+        cls.admin = User.objects.create_superuser(
+            username="locations-admin", email="admin@example.com", password="test-password", full_name="Admin"
+        )
+        cls.staff = User.objects.create_user(username="locations-staff", is_staff=True)
+        cls.capital = Capital.objects.create(title="Natural capital")
+        cls.location = Location.objects.create(
+            title="Garden", created_by=cls.admin, latitude="49.2", longitude="-123.1", view_members=True
+        )
+        cls.location_link = cls.location.location_capital_relationships.create(capital=cls.capital)
+
+    def set_active(self, capability, active):
+        response = self.client.post(
+            reverse("core:capability_activation", args=[capability]),
+            {"action": "activate" if active else "deactivate"},
+        )
+        self.assertEqual(response.status_code, 302)
+
+    def test_only_superusers_manage_locations(self):
+        url = reverse("core:capability_activation", args=["locations"])
+        self.client.force_login(self.staff)
+        self.assertEqual(self.client.post(url, {"action": "deactivate"}).status_code, 403)
+        self.assertFalse(CapabilityState.objects.filter(capability_id="locations").exists())
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.get(url).status_code, 405)
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.admin)
+        self.assertEqual(csrf_client.post(url, {"action": "deactivate"}).status_code, 403)
+        self.assertEqual(self.client.post(url, {"action": "invalid"}).status_code, 400)
+
+    def test_capitals_and_locations_activation_combinations(self):
+        self.client.force_login(self.admin)
+        story = Story.objects.create(title="Combined story", created_by=self.admin)
+        attachments = [
+            StoryAttachment.objects.create(
+                story=story, content_type=ContentType.objects.get_for_model(obj), object_id=obj.pk
+            )
+            for obj in (self.location, self.capital)
+        ]
+        for locations_active, capitals_active in ((True, True), (True, False), (False, True), (False, False), (True, True)):
+            with self.subTest(locations_active=locations_active, capitals_active=capitals_active):
+                self.set_active("locations", locations_active)
+                self.set_active("capitals", capitals_active)
+                self.assertEqual(self.client.get(reverse("location_list")).status_code, 200 if locations_active else 404)
+                self.assertEqual(self.client.get(reverse("capital_list")).status_code, 200 if capitals_active else 404)
+                story_detail = self.client.get(reverse("story_detail", args=[story.pk])).content.decode()
+                self.assertEqual(self.location.title in story_detail, locations_active)
+                self.assertEqual(self.capital.title in story_detail, capitals_active)
+                if locations_active:
+                    response = self.client.get(reverse("location_edit", args=[self.location.pk]))
+                    self.assertEqual("capitals" in response.context["form"].fields, capitals_active)
+                    detail = self.client.get(reverse("location_detail", args=[self.location.pk]))
+                    self.assertEqual(self.capital.title in detail.content.decode(), capitals_active)
+                if not locations_active and not capitals_active:
+                    response = self.client.post(reverse("story_edit", args=[story.pk]), {
+                        "title": story.title, "created_by": self.admin.pk, "time_precision": "none",
+                        "attachment_targets": "",
+                    })
+                    self.assertEqual(response.status_code, 302)
+                    for attachment in attachments:
+                        attachment.refresh_from_db()
+                self.location_link.refresh_from_db()
+
+    def test_edits_preserve_hidden_location_relationships_and_attachments(self):
+        community = Community.objects.create(title="Organization", created_by=self.admin, primary_location=self.location)
+        project = Project.objects.create(title="Move", created_by=self.admin, primary_location=self.location)
+        story = Story.objects.create(title="Story", created_by=self.admin, primary_location=self.location)
+        self.admin.primary_location = self.location
+        self.admin.save(update_fields=["primary_location"])
+        for obj, field in ((community, "locations"), (project, "locations"), (story, "locations"), (self.admin, "user_locations")):
+            getattr(obj, field).add(self.location)
+        location_type = ContentType.objects.get_for_model(self.location)
+        attachment = StoryAttachment.objects.create(
+            story=story, content_type=location_type, object_id=self.location.pk, attachment_context="place context"
+        )
+        bookmark = Bookmark.objects.create(user=self.admin, content_type=location_type, object_id=self.location.pk)
+        permission = ObjectPermission.objects.create(
+            user=self.staff, action="view", content_type=location_type, object_id=self.location.pk
+        )
+
+        self.client.force_login(self.admin)
+        self.set_active("locations", False)
+        self.assertEqual(self.client.get(reverse("location_geocode_lookup")).status_code, 404)
+        self.assertNotContains(self.client.get(reverse("bookmark_list")), self.location.title)
+        self.assertEqual(self.client.post(reverse("bookmark_toggle", args=["locations", "location", self.location.pk])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("story_attachment_options"), {"type": "location"}).json()["results"], [])
+        self.assertEqual(self.client.get(reverse("story_create"), {
+            "attach_to_type": "locations.location", "attach_to_id": self.location.pk,
+        }).status_code, 404)
+        self.assertNotContains(self.client.get(reverse("story_detail", args=[story.pk])), self.location.title)
+        for route, obj in (("community_detail", community), ("move_detail", project), ("user_detail", self.admin)):
+            response = self.client.get(reverse(route, args=[obj.pk]), {"tab": "locations"})
+            self.assertNotContains(response, self.location.title)
+            self.assertNotEqual(response.context["active_tab"], "locations")
+        for route, obj in (("community_edit", community), ("move_edit", project), ("user_edit", self.admin), ("story_edit", story)):
+            response = self.client.get(reverse(route, args=[obj.pk]))
+            self.assertNotContains(response, 'name="primary_location"')
+            self.assertNotContains(response, reverse("location_create"))
+
+        forms = (
+            (CommunityForm, community, {"title": "Edited organization"}, "locations"),
+            (ProjectForm, project, {"title": "Edited move", "phase": "unknown", "state": "unknown", "time_precision": "none"}, "locations"),
+            (StoryForm, story, {"title": "Edited story", "time_precision": "none"}, "locations"),
+            (UserForm, self.admin, {"username": self.admin.username, "email": self.admin.email, "full_name": "Edited admin"}, "user_locations"),
+        )
+        for form_class, obj, data, field in forms:
+            with self.subTest(form=form_class.__name__):
+                submitted = QueryDict(mutable=True)
+                submitted.update({**data, "primary_location": str(self.location.pk)})
+                submitted.setlist(field, [str(self.location.pk)])
+                form = form_class(submitted, instance=obj, current_user=self.admin)
+                self.assertNotIn("primary_location", form.fields)
+                self.assertNotIn(field, form.fields)
+                self.assertTrue(form.is_valid(), form.errors)
+                form.save()
+                obj.refresh_from_db()
+                self.assertEqual(obj.primary_location_id, self.location.pk)
+                self.assertTrue(getattr(obj, field).filter(pk=self.location.pk).exists())
+        story_edit = reverse("story_edit", args=[story.pk])
+        self.assertNotContains(self.client.get(story_edit), f"locations.location:{self.location.pk}")
+        rejected = self.client.post(story_edit, {
+            "title": story.title, "created_by": self.admin.pk, "time_precision": "none",
+            "attachment_targets": f"locations.location:{self.location.pk}",
+        })
+        self.assertEqual(rejected.status_code, 200)
+        attachment.refresh_from_db()
+        self.assertEqual(self.client.post(story_edit, {
+            "title": story.title, "created_by": self.admin.pk, "time_precision": "none", "attachment_targets": "",
+        }).status_code, 302)
+        for obj in (self.location, self.location_link, attachment, bookmark, permission):
+            obj.refresh_from_db()
+        self.set_active("locations", True)
+        self.assertContains(self.client.get(reverse("story_detail", args=[story.pk])), self.location.title)
+        self.assertContains(self.client.get(reverse("bookmark_list")), self.location.title)
+
+    def test_bioregion_map_hides_location_derived_markers(self):
+        region = Bioregion.objects.create(
+            title="Region", created_by=self.admin, latitude="49.2", longitude="-123.1", radius_km=5, view_members=True
+        )
+        self.location.bioregions.add(region)
+        project = Project.objects.create(title="Move", created_by=self.admin, primary_location=self.location, view_members=True)
+        community = Community.objects.create(title="Organization", created_by=self.admin, primary_location=self.location, view_members=True)
+        story = Story.objects.create(title="Story", created_by=self.admin, primary_location=self.location, view_members=True)
+        project.bioregions.add(region)
+        community.bioregions.add(region)
+        self.admin.primary_location = self.location
+        self.admin.save(update_fields=["primary_location"])
+        self.admin.user_bioregions.add(region)
+        self.client.force_login(self.admin)
+        url = reverse("bioregion_detail", args=[region.pk])
+        active = self.client.get(url)
+        for key in ("map_locations_json", "map_projects_json", "map_communities_json", "map_people_json", "map_stories_json"):
+            self.assertTrue(active.context[key], key)
+        self.set_active("locations", False)
+        inactive = self.client.get(url)
+        self.assertContains(inactive, "Bioregion Map")
+        for key in ("map_locations_json", "map_projects_json", "map_communities_json", "map_people_json", "map_stories_json"):
+            self.assertEqual(inactive.context[key], [], key)
+
+
+class BioregionsActivationTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        User = get_user_model()
+        cls.admin = User.objects.create_superuser(
+            username="bioregion-admin", email="region-admin@example.com", password="test-password", full_name="Admin"
+        )
+        cls.staff = User.objects.create_user(username="bioregion-staff", is_staff=True)
+        cls.region = Bioregion.objects.create(title="Unique Region", created_by=cls.admin, view_members=True)
+        cls.location = Location.objects.create(title="Garden", created_by=cls.admin)
+        cls.location.bioregions.add(cls.region)
+
+    def set_active(self, capability, active):
+        response = self.client.post(
+            reverse("core:capability_activation", args=[capability]),
+            {"action": "activate" if active else "deactivate"},
+        )
+        self.assertEqual(response.status_code, 302)
+
+    def test_locations_and_bioregions_combinations(self):
+        self.client.force_login(self.admin)
+        for locations, bioregions in ((True, True), (True, False), (False, True), (False, False), (True, True)):
+            with self.subTest(locations=locations, bioregions=bioregions):
+                self.set_active("locations", locations)
+                self.set_active("bioregions", bioregions)
+                self.assertEqual(self.client.get(reverse("location_list")).status_code, 200 if locations else 404)
+                self.assertEqual(self.client.get(reverse("bioregion_list")).status_code, 200 if bioregions else 404)
+                if locations:
+                    detail = self.client.get(reverse("location_detail", args=[self.location.pk]))
+                    self.assertEqual(self.region.title in detail.content.decode(), bioregions)
+                    form = self.client.get(reverse("location_edit", args=[self.location.pk])).context["form"]
+                    self.assertEqual("bioregions" in form.fields, bioregions)
+                self.assertTrue(self.location.bioregions.filter(pk=self.region.pk).exists())
+
+    def test_hidden_relationships_survive_edits_and_reactivation(self):
+        community = Community.objects.create(title="Organization", created_by=self.admin)
+        project = Project.objects.create(title="Move", created_by=self.admin)
+        commons = Commons.objects.create(title="Commons", created_by=self.admin, bioregion=self.region)
+        challenge = Challenge.objects.create(title="Challenge", created_by=self.admin, related_bioregion=self.region)
+        story = Story.objects.create(title="Story", created_by=self.admin)
+        for obj, field in ((community, "bioregions"), (project, "bioregions"), (self.admin, "user_bioregions")):
+            getattr(obj, field).add(self.region)
+        content_type = ContentType.objects.get_for_model(self.region)
+        attachment = StoryAttachment.objects.create(story=story, content_type=content_type, object_id=self.region.pk)
+        bookmark = Bookmark.objects.create(user=self.admin, content_type=content_type, object_id=self.region.pk)
+        permission = ObjectPermission.objects.create(
+            user=self.staff, action="view", content_type=content_type, object_id=self.region.pk
+        )
+
+        self.client.force_login(self.admin)
+        self.set_active("bioregions", False)
+        self.assertEqual(self.client.get(reverse("bioregion_detail", args=[self.region.pk])).status_code, 404)
+        self.assertNotContains(self.client.get(reverse("core:home")), "View Bioregions")
+        self.assertNotContains(self.client.get(reverse("bookmark_list")), self.region.title)
+        self.assertNotContains(self.client.get(reverse("story_detail", args=[story.pk])), self.region.title)
+        self.assertEqual(self.client.get(reverse("story_attachment_options"), {"type": "bioregion"}).json()["results"], [])
+        self.assertEqual(self.client.post(reverse("bookmark_toggle", args=["bioregions", "bioregion", self.region.pk])).status_code, 404)
+        for route, obj in (("commons_detail", commons), ("community_detail", community), ("move_detail", project), ("challenge_detail", challenge)):
+            self.assertNotContains(self.client.get(reverse(route, args=[obj.pk])), self.region.title)
+        for route, obj, field in (
+            ("location_edit", self.location, "bioregions"), ("community_edit", community, "bioregions"),
+            ("move_edit", project, "bioregions"), ("commons_edit", commons, "bioregion"),
+            ("challenge_edit", challenge, "related_bioregion"), ("user_edit", self.admin, "user_bioregions"),
+        ):
+            self.assertNotContains(self.client.get(reverse(route, args=[obj.pk])), f'name="{field}"')
+
+        forms = (
+            (LocationForm, self.location, {"title": "Edited garden"}, "bioregions"),
+            (CommunityForm, community, {"title": "Edited organization"}, "bioregions"),
+            (ProjectForm, project, {"title": "Edited move", "phase": "unknown", "state": "unknown", "time_precision": "none"}, "bioregions"),
+            (CommonsForm, commons, {"title": "Edited commons"}, "bioregion"),
+            (ChallengeForm, challenge, {"title": "Edited challenge", "level": "0"}, "related_bioregion"),
+            (UserForm, self.admin, {"username": self.admin.username, "email": self.admin.email, "full_name": "Edited admin"}, "user_bioregions"),
+        )
+        for form_class, obj, data, field in forms:
+            with self.subTest(form=form_class.__name__):
+                submitted = QueryDict(mutable=True)
+                submitted.update({**data, field: str(self.region.pk)})
+                form = form_class(submitted, instance=obj, current_user=self.admin)
+                self.assertNotIn(field, form.fields)
+                self.assertTrue(form.is_valid(), form.errors)
+                form.save()
+                obj.refresh_from_db()
+                relation = getattr(obj, field)
+                if field in ("bioregion", "related_bioregion"):
+                    self.assertEqual(relation.pk, self.region.pk)
+                else:
+                    self.assertTrue(relation.filter(pk=self.region.pk).exists())
+
+        response = self.client.post(reverse("story_edit", args=[story.pk]), {
+            "title": story.title, "created_by": self.admin.pk, "time_precision": "none", "attachment_targets": "",
+        })
+        self.assertEqual(response.status_code, 302)
+        for obj in (self.region, attachment, bookmark, permission):
+            obj.refresh_from_db()
+        self.set_active("bioregions", True)
+        self.assertContains(self.client.get(reverse("story_detail", args=[story.pk])), self.region.title)
+        self.assertContains(self.client.get(reverse("bookmark_list")), self.region.title)
+
+    def test_invitations_and_onboarding_without_bioregions(self):
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.post(reverse("invite_create")).status_code, 302)
+        self.assertFalse(UserInvite.objects.exists())
+        self.set_active("bioregions", False)
+        response = self.client.get(reverse("user_detail", args=[self.admin.pk]))
+        self.assertNotContains(response, 'name="bioregion"')
+        self.assertContains(response, "Generate Invite")
+        self.assertEqual(self.client.post(reverse("invite_create"), {"bioregion": self.region.pk}).status_code, 302)
+        self.assertIsNone(UserInvite.objects.get(inviter=self.admin).bioregion_id)
+
+        self.admin.user_bioregions.add(self.region)
+        self.admin.onboarding_status = self.admin.ONBOARDING_IN_PROGRESS
+        self.admin.onboarding_step = "place"
+        self.admin.save(update_fields=["onboarding_status", "onboarding_step"])
+        response = self.client.get(reverse("onboarding"))
+        self.assertNotContains(response, "Request a new bioregion")
+        self.assertContains(response, "Home location")
+        response = self.client.post(reverse("onboarding"), {
+            "action_save": "place", "home_location_title": "Home",
+            "user_bioregions": self.region.pk, "requested_bioregion_title": "Hidden request",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(self.admin.user_bioregions.filter(pk=self.region.pk).exists())
+        self.assertFalse(BioregionRequest.objects.exists())
+        self.assertEqual(self.admin.onboarding_home_location.title, "Home")
+
+    def test_existing_invitation_roles_remain_in_force_without_bioregions(self):
+        User = get_user_model()
+        inviter = User.objects.create_user(username="inviter", invite_role=User.INVITE_ROLE_INVITE)
+        member = User.objects.create_user(username="not-an-inviter")
+        self.client.force_login(self.admin)
+        self.set_active("bioregions", False)
+        self.client.force_login(member)
+        self.assertEqual(self.client.post(reverse("invite_create")).status_code, 403)
+        self.client.force_login(inviter)
+        self.assertEqual(self.client.post(reverse("invite_create")).status_code, 302)
+        self.assertIsNone(UserInvite.objects.get(inviter=inviter).bioregion_id)
+
+    def test_existing_invitation_retains_its_region_when_redeemed(self):
+        invite = UserInvite.objects.create(token="existing-token", inviter=self.admin, bioregion=self.region)
+        self.client.force_login(self.admin)
+        self.set_active("bioregions", False)
+        self.client.logout()
+        response = self.client.post(reverse("register_with_token", args=[invite.token]), {
+            "username": "invited-person", "email": "invited@example.com", "full_name": "Invited Person",
+            "password": "test-password", "confirm_password": "test-password",
+        })
+        self.assertEqual(response.status_code, 302)
+        invite.refresh_from_db()
+        self.assertEqual(invite.bioregion_id, self.region.pk)
+        self.assertTrue(invite.invited_user.user_bioregions.filter(pk=self.region.pk).exists())
+
+    def test_api_hides_bioregions_and_preserves_links_on_update(self):
+        community = Community.objects.create(title="Organization", created_by=self.admin)
+        community.bioregions.add(self.region)
+        self.client.force_login(self.admin)
+        self.set_active("bioregions", False)
+        api = APIClient()
+        api.force_authenticate(self.admin)
+        self.assertEqual(api.get(reverse("bioregion-list")).status_code, 404)
+        self.assertEqual(api.post(reverse("bioregion-list"), {"title": "Blocked"}, format="json").status_code, 404)
+        for serializer_class, obj, hidden in (
+            (UserSerializer, self.admin, ("user_bioregions",)),
+            (CommunitySerializer, community, ("bioregions", "bioregions_detail")),
+            (ProjectSerializer, Project.objects.create(title="Move"), ("bioregions",)),
+            (ChallengeSerializer, Challenge.objects.create(title="Challenge", related_bioregion=self.region), ("related_bioregion", "related_bioregion_detail")),
+        ):
+            serializer = serializer_class(instance=obj)
+            for field in hidden:
+                self.assertNotIn(field, serializer.fields)
+        rejected = CommunitySerializer(community, data={"bioregions": []}, partial=True)
+        self.assertFalse(rejected.is_valid())
+        self.assertIn("bioregions", rejected.errors)
+        serializer = CommunitySerializer(community, data={"title": "Updated"}, partial=True)
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+        serializer.save()
+        self.assertTrue(community.bioregions.filter(pk=self.region.pk).exists())
+
+    def test_challenges_without_bioregions_remain_visible_to_their_creator(self):
+        creator = get_user_model().objects.create_user(username="challenge-creator")
+        other = get_user_model().objects.create_user(username="challenge-other")
+        challenge = Challenge.objects.create(title="Unregional challenge", created_by=creator)
+        self.client.force_login(self.admin)
+        self.set_active("bioregions", False)
+        self.client.force_login(creator)
+        self.assertContains(self.client.get(reverse("challenge_list")), challenge.title)
+        self.client.force_login(other)
+        self.assertNotContains(self.client.get(reverse("challenge_list")), challenge.title)
+        self.client.force_login(self.admin)
+        self.set_active("bioregions", True)
+        self.client.force_login(creator)
+        self.assertContains(self.client.get(reverse("challenge_list")), challenge.title)
+
+    def test_story_retains_attachments_when_all_three_are_inactive(self):
+        capital = Capital.objects.create(title="Natural capital")
+        story = Story.objects.create(title="Three connections", created_by=self.admin)
+        attachments = [
+            StoryAttachment.objects.create(
+                story=story, content_type=ContentType.objects.get_for_model(obj), object_id=obj.pk
+            )
+            for obj in (self.region, self.location, capital)
+        ]
+        self.client.force_login(self.admin)
+        for capability in ("capitals", "locations", "bioregions"):
+            self.set_active(capability, False)
+        self.assertEqual(self.client.post(reverse("story_edit", args=[story.pk]), {
+            "title": story.title, "created_by": self.admin.pk, "time_precision": "none", "attachment_targets": "",
+        }).status_code, 302)
+        for attachment in attachments:
+            attachment.refresh_from_db()
+        for capability in ("capitals", "locations", "bioregions"):
+            self.set_active(capability, True)
+        response = self.client.get(reverse("story_detail", args=[story.pk]))
+        for obj in (self.region, self.location, capital):
+            self.assertContains(response, obj.title)
+
+    def test_only_superusers_can_manage_bioregions(self):
+        url = reverse("core:capability_activation", args=["bioregions"])
+        self.client.force_login(self.staff)
+        self.assertEqual(self.client.post(url, {"action": "deactivate"}).status_code, 403)
+        self.assertFalse(CapabilityState.objects.filter(capability_id="bioregions").exists())
+        self.client.force_login(self.admin)
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(self.admin)
+        self.assertEqual(csrf_client.post(url, {"action": "deactivate"}).status_code, 403)
+        self.assertEqual(self.client.get(url).status_code, 405)

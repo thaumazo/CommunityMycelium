@@ -49,7 +49,7 @@
                     {% if form.description.errors %}<div class="mt-1 text-sm text-red-600">{{ form.description.errors|join:', ' }}</div>{% endif %}
                   </div>
 
-                  <div>
+                  {% if bioregions_active %}<div>
                     <label for="{{ form.bioregion.id_for_label }}" class="block text-sm font-medium text-gray-700">Bioregion</label>
                     <div class="mt-1">
                       <select name="{{ form.bioregion.html_name }}" id="{{ form.bioregion.id_for_label }}" class="w-full">
@@ -63,7 +63,7 @@
                     </div>
                     <p class="mt-1 text-sm text-gray-500">Usually linked to a bioregion, though some commons may be non-regional.</p>
                     {% if form.bioregion.errors %}<div class="mt-1 text-sm text-red-600">{{ form.bioregion.errors|join:', ' }}</div>{% endif %}
-                  </div>
+                  </div>{% endif %}
 
                   <div>
                     <label for="{{ form.agreements_url.id_for_label }}" class="block text-sm font-medium text-gray-700">Agreements URL</label>

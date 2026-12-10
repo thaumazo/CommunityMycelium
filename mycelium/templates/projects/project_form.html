@@ -222,6 +222,7 @@
                 <!-- Connections Tab -->
                 <div class="tab-content hidden" id="connections">
                   <div class="space-y-4">
+                    {% if locations_active %}
                     <div>
                       <label for="{{ form.primary_location.id_for_label }}" class="block text-sm font-medium text-gray-700">{{ form.primary_location.label }}</label>
                       <div class="mt-1">
@@ -260,8 +261,9 @@
                         <div class="mt-1 text-sm text-red-600">{{ form.locations.errors|join:', ' }}</div>
                       {% endif %}
                     </div>
+                    {% endif %}
 
-                    <div>
+                    {% if bioregions_active %}<div>
                       <label for="{{ form.bioregions.id_for_label }}" class="block text-sm font-medium text-gray-700">{{ form.bioregions.label }}</label>
                       <div class="mt-1 space-y-2">
                         {% for choice in form.bioregions %}
@@ -274,7 +276,7 @@
                       {% if form.bioregions.errors %}
                         <div class="mt-1 text-sm text-red-600">{{ form.bioregions.errors|join:', ' }}</div>
                       {% endif %}
-                    </div>
+                    </div>{% endif %}
                   </div>
                 </div>
 

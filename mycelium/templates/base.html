@@ -261,12 +261,12 @@
                   {% endwith %}
                 </a>
               </li>
-              <li>
+              {% if bioregions_active %}<li>
                 <a href="{% url 'bioregion_list' %}" class="{% active_class 'bioregion_*' 'bg-gray-200' %} flex items-center p-2 text-gray-900 rounded-lg hover:bg-gray-100">
                   {% include '_icons/bioregion.html' %}
                   <span class="flex-1 ms-3 whitespace-nowrap">Bioregions</span>
                 </a>
-              </li>
+              </li>{% endif %}
               <li>
                 <a href="{% url 'meeting_list' %}" class="{% active_class 'meeting_*' 'bg-gray-200' %} flex items-center p-2 text-gray-900 rounded-lg hover:bg-gray-100">
                   {% include '_icons/meetings.html' %}
