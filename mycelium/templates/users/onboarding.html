@@ -9,9 +9,9 @@
     <div class="max-w-7xl mx-auto px-4 py-6 sm:px-6 lg:px-8">
       <div class="bg-white shadow sm:rounded-lg">
         <div class="px-4 py-6 sm:p-6">
-          <p class="text-sm font-semibold uppercase tracking-wide text-indigo-600">Your first Move</p>
+          <p class="text-sm font-semibold uppercase tracking-wide text-indigo-600">{% if moves_active %}Your first Move{% else %}Orientation{% endif %}</p>
           <h1 class="mt-2 text-3xl font-semibold text-gray-900">Welcome to Metachrysalis</h1>
-          <p class="mt-3 max-w-3xl text-gray-600">Orientation is a private first Move: a chance to choose a place, explore what matters to you, and decide how you want to participate. You can work solo, join a Commons, or combine online and in-person play.</p>
+          <p class="mt-3 max-w-3xl text-gray-600">Orientation is {% if moves_active %}a private first Move: {% endif %}a chance to choose a place, explore what matters to you, and decide how you want to participate. You can work solo, join a Commons, or combine online and in-person play.</p>
           <p class="mt-2 max-w-3xl text-sm text-gray-500">Your profile selections are private by default. You choose what to share and with whom.</p>
 
           {% include '_components/messages.html' %}
@@ -222,6 +222,7 @@
             </div>
 
             <div class="tab-content {% if current_section != 'activity' %}hidden{% endif %}" id="activity">
+              {% if moves_active %}
               <h2 class="text-xl font-semibold text-gray-900">Choose your starting Move</h2>
               <p class="mt-1 text-sm text-gray-600">Select one of the following Moves as your starting quest to complete orientation and head to your dashboard.</p>
 
@@ -277,6 +278,11 @@
                 <button type="submit" name="action_skip" value="activity" class="rounded-md border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer">Skip starter Move choice</button>
                 <button type="submit" name="action_finish" value="explore" class="rounded-md bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-500 cursor-pointer">Complete orientation &amp; Go to Dashboard</button>
               </div>
+              {% else %}
+              <h2 class="text-xl font-semibold text-gray-900">Complete orientation</h2>
+              <p class="mt-1 text-sm text-gray-600">You can continue exploring from your dashboard.</p>
+              <button type="submit" name="action_finish" value="complete" class="mt-5 rounded-md bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-500 cursor-pointer">Complete orientation &amp; Go to Dashboard</button>
+              {% endif %}
             </div>
           </form>
         </div>

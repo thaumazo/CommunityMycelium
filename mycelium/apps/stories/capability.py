@@ -17,9 +17,9 @@ CAPABILITY = Capability(
             current_state="The relationship and its Story attachments are retained when Stories is inactive.",
         ),
         CapabilityIntegration(
-            target="coordination",
+            target="moves",
             description="Moves can display Stories and community notes, and import capital-related Stories.",
-            current_state="Story features are hidden when Stories is inactive; existing data is retained.",
+            current_state="Move connections are hidden when Stories or Moves is inactive; existing data is retained.",
         ),
         CapabilityIntegration(
             target="users",

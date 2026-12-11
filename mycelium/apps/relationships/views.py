@@ -6,6 +6,7 @@ from apps.acl.utils import get_permitted_objects, get_permitted_object, is_permi
 from django.core.exceptions import PermissionDenied
 from apps.utils.pagination import paginate_queryset
 from apps.communities.models import Community
+from apps.core.activation import is_moves_active
 from apps.projects.models import Project
 from apps.users.models import User
 from .models import Relationship, RelationshipProposal, RelationshipProposalResponse, RelationshipInstance
@@ -120,10 +121,11 @@ def _get_from_org_queryset(model_class, user):
 def relationship_proposal_create_view(request):
     from_people = _get_from_people_queryset(request.user)
     from_communities = _get_from_org_queryset(Community, request.user)
-    from_projects = _get_from_org_queryset(Project, request.user)
+    moves_active = is_moves_active()
+    from_projects = _get_from_org_queryset(Project, request.user) if moves_active else Project.objects.none()
     to_people = _get_visible_queryset(User, request.user)
     to_communities = _get_visible_queryset(Community, request.user)
-    to_projects = _get_visible_queryset(Project, request.user)
+    to_projects = _get_visible_queryset(Project, request.user) if moves_active else Project.objects.none()
 
     if request.method == "POST":
         form = RelationshipProposalForm(
@@ -249,9 +251,11 @@ def relationship_proposal_detail_view(request, pk):
     if not proposal.can_view(request.user):
         raise PermissionDenied
 
+    moves_paused = not is_moves_active() and bool(proposal.from_project_id or proposal.to_project_id)
     can_respond = (
         proposal.status == RelationshipProposal.Status.PENDING
         and proposal.is_recipient(request.user)
+        and not moves_paused
     )
     response_form = RelationshipProposalResponseForm()
 
@@ -343,5 +347,5 @@ def relationship_proposal_detail_view(request, pk):
     return render(
         request,
         "relationships/relationship_proposal_detail.html",
-        {"proposal": proposal, "can_respond": can_respond, "response_form": response_form},
+        {"proposal": proposal, "can_respond": can_respond, "response_form": response_form, "moves_paused": moves_paused},
     )

@@ -1,12 +1,13 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.shortcuts import get_object_or_404, redirect, render
+from django.http import Http404
+from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
 from apps.bioregions.models import Bioregion
-from apps.core.activation import is_bioregions_active, is_bookmarks_active, is_metacrisis_facets_active, is_pitfalls_active, is_social_roles_active, is_stories_active
+from apps.core.activation import is_bioregions_active, is_bookmarks_active, is_metacrisis_facets_active, is_moves_active, is_pitfalls_active, is_social_roles_active, is_stories_active
 from apps.commons.models import Commons, CommonsApplication, CommonsInvite
 from apps.acl.utils import get_permitted_objects
 from apps.projects.models import Project
@@ -197,6 +198,7 @@ def onboarding_view(request):
     facets_active = is_metacrisis_facets_active()
     roles_active = is_social_roles_active()
     pitfalls_active = is_pitfalls_active()
+    moves_active = is_moves_active()
     sections = _active_sections()
     form = OnboardingForm(instance=user, current_user=user)
     action = ""
@@ -271,7 +273,7 @@ def onboarding_view(request):
                 return redirect(f"{reverse('onboarding')}?section={_next_section(section)}")
 
         if action == "finish":
-            if starter_choice == "reflect" and not is_stories_active():
+            if moves_active and starter_choice == "reflect" and not is_stories_active():
                 messages.error(request, "Stories is inactive; choose another starting Move.")
             elif not form.is_valid():
                 messages.error(request, "Please correct the highlighted fields before completing orientation.")
@@ -293,7 +295,7 @@ def onboarding_view(request):
                         selected_commons = form.cleaned_data.get("visible_to_commons")
                         if selected_commons is not None:
                             user.visible_to_commons.set(selected_commons)
-                        orientation_move = _create_orientation_project(user, starter_choice=starter_choice)
+                        orientation_move = _create_orientation_project(user, starter_choice=starter_choice) if moves_active else None
                         user.onboarding_status = User.ONBOARDING_COMPLETED
                         user.onboarding_completed_at = timezone.now()
                         user.onboarding_step = "completed"
@@ -303,7 +305,10 @@ def onboarding_view(request):
                             )
                         ))
                         user.save(update_fields=["onboarding_status", "onboarding_completed_at", "onboarding_step", "onboarding_completed_sections"])
-                    messages.success(request, f"Orientation complete! Your starter Move ('{orientation_move.title}') has been added to your dashboard.")
+                    if orientation_move:
+                        messages.success(request, f"Orientation complete! Your starter Move ('{orientation_move.title}') has been added to your dashboard.")
+                    else:
+                        messages.success(request, "Orientation complete!")
                     return redirect("core:home")
 
     invited_commons = CommonsInvite.objects.filter(
@@ -342,5 +347,9 @@ def onboarding_view(request):
 
 @login_required
 def onboarding_complete_view(request):
-    orientation_move = get_object_or_404(Project, orientation_user=request.user)
+    orientation_move = _orientation_project(request.user)
+    if not orientation_move and request.user.onboarding_status != User.ONBOARDING_COMPLETED:
+        raise Http404
+    if not is_moves_active():
+        orientation_move = None
     return render(request, "users/onboarding_complete.html", {"orientation_move": orientation_move})

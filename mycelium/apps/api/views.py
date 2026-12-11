@@ -9,7 +9,7 @@ from django.http import Http404
 
 from apps.acl.utils import get_permitted_objects
 from apps.bioregions.models import Bioregion
-from apps.core.activation import is_bioregions_active, is_challenges_active, is_stories_active
+from apps.core.activation import is_bioregions_active, is_challenges_active, is_moves_active, is_stories_active
 from apps.challenges.models import Challenge
 from apps.communities.models import Community
 from apps.projects.models import Project
@@ -234,6 +234,11 @@ class ProjectViewSet(viewsets.ModelViewSet):
 
     serializer_class = ProjectSerializer
     permission_classes = [IsAuthenticated, ACLPermission]
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        if not is_moves_active():
+            raise Http404("Moves is inactive.")
 
     def get_queryset(self):
         """

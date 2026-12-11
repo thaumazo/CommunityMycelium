@@ -7,7 +7,7 @@ CAPABILITY = Capability(
     platform_apps=("apps.users", "apps.acl", "apps.utils"),
     integrates_with=(
         CapabilityIntegration(
-            target="coordination",
+            target="moves",
             description="Moves can record Capitals used and produced.",
             current_state="Currently coupled: Move relationship models and migrations require Capitals. The integration is hidden while Capitals is inactive.",
         ),
@@ -19,7 +19,7 @@ CAPABILITY = Capability(
         CapabilityIntegration(
             target="stories",
             description="Stories can attach to Capitals and Move-Capital relationships.",
-            current_state="Currently coupled: Story code imports Capitals and Move-Capital models. The integration is hidden while Capitals is inactive.",
+            current_state="Currently coupled: Story code imports Capitals and Move-Capital models. Move-Capital connections require both Capitals and Moves to be active.",
         ),
     ),
 )

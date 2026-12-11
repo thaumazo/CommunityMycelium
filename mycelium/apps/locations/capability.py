@@ -12,7 +12,7 @@ CAPABILITY = Capability(
             current_state="Currently coupled: Location models and migrations reference Bioregions. The integration requires both Capabilities to be active.",
         ),
         CapabilityIntegration(
-            target="coordination",
+            target="moves",
             description="Moves can be associated with Locations.",
             current_state="Currently coupled: Move models and migrations reference Locations.",
         ),

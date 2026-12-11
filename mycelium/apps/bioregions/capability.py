@@ -17,7 +17,7 @@ CAPABILITY = Capability(
             current_state="Currently coupled: Commons and Bioregion models and migrations reference each other.",
         ),
         CapabilityIntegration(
-            target="coordination",
+            target="moves",
             description="Moves can be associated with Bioregions.",
             current_state="Currently coupled: Move models and migrations reference Bioregions.",
         ),

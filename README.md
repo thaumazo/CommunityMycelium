@@ -97,7 +97,7 @@ declaring its required dependencies and optional integrations. Shared platform
 services remain separate.
 
 The initial, deliberately partial catalog is in
-`mycelium/apps/core/capability_catalog.py`; Capitals, Locations, Bioregions, Challenges, and Metacrisis Facets provide their
+`mycelium/apps/core/capability_catalog.py`; catalogued Capabilities provide their
 metadata in their respective app directories. Each entry declares a stable ID, owned
 Django apps, required Capability IDs, required platform apps, and informational
 integrations with descriptions and current coupling notes. `requires` describes
@@ -116,7 +116,7 @@ are not checked. This is not an installer.
 
 Staff can view the partial catalog at `/core/capabilities/` or via the mobile
 navigation menu. Superusers can activate or deactivate Capitals, Locations,
-Bioregions, Challenges, Metacrisis Facets, Stories, Social Roles, Pitfalls, and Bookmarks there; all are active by default for existing installations. Deactivation hides
+Bioregions, Challenges, Metacrisis Facets, Stories, Social Roles, Pitfalls, Bookmarks, and Moves there; all are active by default for existing installations. Deactivation hides
 Capitals pages,
 Location and Move fields, Story connections, and favourites without deleting
 their data, and reactivation restores them. Deactivating Locations similarly
@@ -164,6 +164,16 @@ favourite-first sorting. Existing favourites are retained for reactivation.
 Orientation's Explore Move uses browsing steps while Bookmarks is inactive;
 existing Moves are not changed. Bookmarks and Stories can be activated
 independently.
+Deactivating Moves hides Move pages and both Move/Project API aliases, Move
+tabs and map overlays, Story connections, and Move favourites. Move-Capital
+Story connections require both Moves and Capitals to be active. Existing Moves,
+steps and their progress, permissions, relationships, attachments and favourites
+are retained. Orientation can finish without a starter Move; one is not created
+automatically on reactivation. Existing Relationship proposals involving Moves
+remain visible but cannot be answered or countered while Moves is inactive; new
+Move proposals are unavailable. Other proposals, Tasks and Meetings continue.
+Moves is a separate switch within the broader Coordination grouping, not an
+independently removable Django app.
 Stories can also connect to a person's individual Social Role, Metacrisis Facet,
 or Pitfall from their character page or the Story connection chooser. These
 connections require permission to view and change that relationship; their

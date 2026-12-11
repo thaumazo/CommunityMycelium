@@ -40,7 +40,7 @@
                   {% if stories_active %}<li class="tab {% if active_tab == 'stories' %}active{% endif %}" data-tab="stories">Stories <span class="ml-1 inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-xs">{{ user_story_count }}</span></li>{% endif %}
                   <li class="tab {% if active_tab == 'settings' or active_tab == 'visibility' %}active{% endif %}" data-tab="settings">Settings</li>
                   <li class="tab {% if active_tab == 'connections' %}active{% endif %}" data-tab="connections">Connections</li>
-                  <li class="tab {% if active_tab == 'projects' %}active{% endif %}" data-tab="projects">Moves</li>
+                  {% if moves_active %}<li class="tab {% if active_tab == 'projects' %}active{% endif %}" data-tab="projects">Moves</li>{% endif %}
                   <li class="tab {% if active_tab == 'organizations' %}active{% endif %}" data-tab="organizations">Organizations</li>
                   {% if locations_active %}<li class="tab {% if active_tab == 'locations' %}active{% endif %}" data-tab="locations">Locations <span class="ml-1 inline-flex items-center px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 text-xs">{{ user_location_count }}</span></li>{% endif %}
                   {% if social_roles_active %}<li class="tab {% if active_tab == 'character' %}active{% endif %}" data-tab="character">Character Class</li>{% endif %}
@@ -313,6 +313,7 @@
               </div>
 
               <!-- Moves Tab -->
+              {% if moves_active %}
               <div class="tab-content hidden" id="projects">
                 <h2 class="text-lg leading-6 font-medium text-gray-900 mb-4">Moves</h2>
                 <div class="bg-white overflow-hidden">
@@ -351,6 +352,7 @@
                 </div>
               </div>
 
+              {% endif %}
               <!-- Organizations Tab -->
               <div class="tab-content hidden" id="organizations">
                 <h2 class="text-lg leading-6 font-medium text-gray-900 mb-4">Communities</h2>

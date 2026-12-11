@@ -25,7 +25,12 @@ FACET_TARGETS = {
 STORY_TARGETS = {("stories", "story")}
 SOCIAL_ROLE_TARGETS = {("socialroles", "socialrole"), ("socialroles", "usersocialrole")}
 PITFALL_TARGETS = {("maladaptives", "maladaptive"), ("maladaptives", "usermaladaptive")}
-MANAGED_CAPABILITIES = frozenset({"capitals", "locations", "bioregions", "challenges", "metacrisis_facets", "stories", "social_roles", "pitfalls", "bookmarks"})
+MOVE_TARGETS = {
+    ("projects", "project"),
+    ("projects", "projectcapitalin"),
+    ("projects", "projectcapitalout"),
+}
+MANAGED_CAPABILITIES = frozenset({"capitals", "locations", "bioregions", "challenges", "metacrisis_facets", "stories", "social_roles", "pitfalls", "bookmarks", "moves"})
 
 
 def is_capability_active(capability_id):
@@ -71,6 +76,10 @@ def is_bookmarks_active():
     return is_capability_active("bookmarks")
 
 
+def is_moves_active():
+    return is_capability_active("moves")
+
+
 def managed_capability_states():
     stored = dict(
         CapabilityState.objects.filter(capability_id__in=MANAGED_CAPABILITIES)
@@ -98,6 +107,8 @@ def inactive_targets():
         targets.update(SOCIAL_ROLE_TARGETS)
     if not states["pitfalls"]:
         targets.update(PITFALL_TARGETS)
+    if not states["moves"]:
+        targets.update(MOVE_TARGETS)
     return targets
 
 
@@ -131,6 +142,7 @@ stories_required = capability_required("stories")
 social_roles_required = capability_required("social_roles")
 pitfalls_required = capability_required("pitfalls")
 bookmarks_required = capability_required("bookmarks")
+moves_required = capability_required("moves")
 
 
 def capability_context(request):
@@ -145,4 +157,5 @@ def capability_context(request):
         "social_roles_active": states["social_roles"],
         "pitfalls_active": states["pitfalls"],
         "bookmarks_active": states["bookmarks"],
+        "moves_active": states["moves"],
     }

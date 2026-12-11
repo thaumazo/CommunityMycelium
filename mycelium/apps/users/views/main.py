@@ -2,7 +2,7 @@ from django.contrib.auth import authenticate, login, logout, get_user_model
 from django.shortcuts import get_object_or_404, render, redirect
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from apps.core.activation import is_bookmarks_active, is_locations_active, is_metacrisis_facets_active, is_pitfalls_active, is_social_roles_active, is_stories_active
+from apps.core.activation import is_bookmarks_active, is_locations_active, is_metacrisis_facets_active, is_moves_active, is_pitfalls_active, is_social_roles_active, is_stories_active
 from django.core.exceptions import PermissionDenied
 from django.contrib.contenttypes.models import ContentType
 from ..forms import LoginForm, RegisterForm, UserForm, UserPermissionForm
@@ -216,7 +216,7 @@ def user_detail_view(request, pk):
     from apps.locations.models import Location
     user_all_projects = Project.objects.filter(
         Q(members=user) | Q(owners=user) | Q(admins=user)
-    ).distinct().order_by('title')
+    ).distinct().order_by('title') if is_moves_active() else Project.objects.none()
 
     permitted_locations = get_permitted_objects(request.user, "view", Location)
     user_location_ids = user.user_locations.values_list("pk", flat=True)
@@ -288,6 +288,8 @@ def user_detail_view(request, pk):
 
     active_tab = (request.GET.get("tab") or request.POST.get("active_tab") or "account").strip().lower()
     if active_tab == "locations" and not is_locations_active():
+        active_tab = "account"
+    if active_tab == "projects" and not is_moves_active():
         active_tab = "account"
     if active_tab == "metacrisis" and not is_metacrisis_facets_active():
         active_tab = "account"

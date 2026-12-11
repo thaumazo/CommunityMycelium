@@ -38,6 +38,9 @@
         </div>
       </div>
 
+      {% if moves_paused %}
+        <p class="mt-6 rounded-lg bg-yellow-50 p-4 text-sm text-yellow-800">Moves is inactive. Responses and counter-proposals are paused until it is reactivated.</p>
+      {% endif %}
       {% if can_respond %}
         <div class="bg-white shadow sm:rounded-lg mt-6">
           <div class="px-4 py-5 sm:p-6">

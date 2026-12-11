@@ -12,7 +12,7 @@ from django.http import HttpResponse
 from django.core.cache import caches
 from django.conf import settings
 from apps.acl.utils import get_permitted_objects, get_permitted_object, is_permitted
-from apps.core.activation import is_challenges_active, is_locations_active, is_metacrisis_facets_active, is_stories_active
+from apps.core.activation import is_challenges_active, is_locations_active, is_metacrisis_facets_active, is_moves_active, is_stories_active
 from .models import Bioregion
 from .forms import BioregionForm
 from django.core.exceptions import PermissionDenied
@@ -338,6 +338,9 @@ def bioregion_detail_view(request, pk):
     locations_active = is_locations_active()
     if not locations_active:
         locations = Location.objects.none()
+    moves_active = is_moves_active()
+    if not moves_active:
+        projects = Project.objects.none()
 
     stories_active = is_stories_active()
     bioregion_content_type = ContentType.objects.get_for_model(Bioregion)
@@ -498,6 +501,8 @@ def bioregion_detail_view(request, pk):
 
     active_tab = (request.GET.get("tab") or request.POST.get("active_tab") or "details").strip().lower()
     if active_tab == "locations" and not locations_active:
+        active_tab = "details"
+    if active_tab == "projects" and not moves_active:
         active_tab = "details"
     if active_tab == "challenges" and not challenges_active:
         active_tab = "details"

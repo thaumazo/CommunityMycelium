@@ -35,12 +35,292 @@ from apps.locations.forms import LocationForm
 from apps.maladaptives.models import Maladaptive, UserMaladaptive
 from apps.metacrisis_facets.models import Metacrisis_facet, UserMetacrisisFacet
 from apps.projects.forms import ProjectForm
-from apps.projects.models import Project, ProjectCapitalIn, ProjectCapitalOut
+from apps.projects.models import MoveStep, Project, ProjectCapitalIn, ProjectCapitalOut
+from apps.relationships.models import Relationship, RelationshipInstance, RelationshipProposal, RelationshipProposalResponse
+from apps.resolutions.models import Resolution
 from apps.socialroles.models import Socialrole, UserSocialrole
 from apps.stories.models import Story, StoryAttachment, StoryLink, StoryMedia
 from apps.stories.forms import StoryForm
 from apps.users.forms import UserForm
 from apps.users.models import BioregionRequest, UserInvite
+
+
+class MovesActivationTests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        User = get_user_model()
+        cls.admin = User.objects.create_superuser(
+            username="move-admin", email="move@example.com", password="test-password", full_name="Move Admin"
+        )
+        cls.staff = User.objects.create_user(username="move-staff", is_staff=True)
+        cls.recipient = User.objects.create_user(username="move-recipient", full_name="Recipient")
+        cls.region = Bioregion.objects.create(
+            title="Move Region", created_by=cls.admin, latitude=49, longitude=-123, radius_km=5,
+            view_public=True,
+        )
+        cls.location = Location.objects.create(
+            title="Move Place", created_by=cls.admin, latitude=49, longitude=-123, view_public=True,
+        )
+        cls.location.bioregions.add(cls.region)
+        cls.move = Project.objects.create(
+            title="Preserved Move", created_by=cls.admin, primary_location=cls.location, view_public=True,
+        )
+        cls.move.bioregions.add(cls.region)
+        cls.move.owners.add(cls.admin)
+        cls.move.members.add(cls.admin)
+        cls.step = MoveStep.objects.create(project=cls.move, title="Preserved step", order=1, reviewed_by=cls.admin)
+        cls.step.completed_by.add(cls.admin)
+        cls.capital = Capital.objects.create(title="Preserved Capital")
+        cls.capital_in = ProjectCapitalIn.objects.create(project=cls.move, capital=cls.capital)
+        cls.capital_out = ProjectCapitalOut.objects.create(project=cls.move, capital=cls.capital)
+        cls.story = Story.objects.create(title="Move Story", created_by=cls.admin)
+        cls.attachments = [
+            StoryAttachment.objects.create(
+                story=cls.story, content_type=ContentType.objects.get_for_model(obj),
+                object_id=obj.pk, attachment_context="preserved context",
+            ) for obj in (cls.move, cls.capital_in, cls.capital_out)
+        ]
+        cls.bookmark = Bookmark.objects.create(
+            user=cls.admin, content_type=ContentType.objects.get_for_model(cls.move), object_id=cls.move.pk
+        )
+        cls.permission = ObjectPermission.objects.create(
+            user=cls.staff, content_type=ContentType.objects.get_for_model(cls.move),
+            object_id=cls.move.pk, action="view",
+        )
+
+    def set_active(self, capability, active):
+        CapabilityState.objects.update_or_create(capability_id=capability, defaults={"active": active})
+
+    def test_staff_catalog_and_superuser_activation(self):
+        self.client.force_login(self.staff)
+        entry = next(item for item in self.client.get(reverse("core:capability_list")).context["capabilities"]
+                     if item["capability"].id == "moves")
+        self.assertTrue(entry["managed"])
+        self.assertTrue(entry["active"])
+        url = reverse("core:capability_activation", args=["moves"])
+        self.assertEqual(self.client.post(url, {"action": "deactivate"}).status_code, 403)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.post(url, {"action": "deactivate"}).status_code, 302)
+        self.assertFalse(CapabilityState.objects.get(capability_id="moves").active)
+        self.assertEqual(self.client.post(url, {"action": "activate"}).status_code, 302)
+        self.assertTrue(CapabilityState.objects.get(capability_id="moves").active)
+
+    def test_pages_api_and_cross_capability_surfaces_are_hidden_and_restored(self):
+        self.client.force_login(self.admin)
+        self.set_active("moves", False)
+        for route, args in (
+            ("move_list", []), ("move_create", []), ("move_detail", [self.move.pk]),
+            ("move_edit", [self.move.pk]), ("move_delete", [self.move.pk]),
+            ("project_list", []), ("project_create", []), ("project_detail", [self.move.pk]),
+            ("project_edit", [self.move.pk]), ("project_delete", [self.move.pk]),
+            ("project_parent_search", []), ("move_story_import", [self.move.pk]),
+            ("move_story_visibility_update", [self.move.pk, self.story.pk]),
+            ("move_story_visibility_bulk_update", [self.move.pk]),
+            ("move_community_note_decision", [self.move.pk, self.story.pk]),
+            ("move_step_create", [self.move.pk]),
+            ("move_step_toggle", [self.move.pk, self.step.pk]),
+            ("move_step_review", [self.move.pk, self.step.pk]),
+        ):
+            with self.subTest(route=route):
+                self.assertEqual(self.client.get(reverse(route, args=args)).status_code, 404)
+                self.assertEqual(self.client.post(reverse(route, args=args)).status_code, 404)
+        api = APIClient()
+        api.force_authenticate(self.admin)
+        for prefix in ("move", "project"):
+            self.assertEqual(api.get(reverse(f"{prefix}-list")).status_code, 404)
+            self.assertEqual(api.post(reverse(f"{prefix}-list"), {"title": "Rejected"}, format="json").status_code, 404)
+            self.assertEqual(api.get(reverse(f"{prefix}-detail", args=[self.move.pk])).status_code, 404)
+            self.assertEqual(api.patch(reverse(f"{prefix}-detail", args=[self.move.pk]), {"title": "Rejected"}, format="json").status_code, 404)
+            self.assertEqual(api.delete(reverse(f"{prefix}-detail", args=[self.move.pk])).status_code, 404)
+        self.assertEqual(api.get(reverse("task-list")).status_code, 200)
+        self.assertEqual(self.client.get(reverse("meeting_list")).status_code, 200)
+        for route, args in (("core:home", []), ("user_detail", [self.admin.pk]),
+                            ("bioregion_detail", [self.region.pk]), ("bioregion_list", [])):
+            page = self.client.get(reverse(route, args=args))
+            self.assertNotContains(page, self.move.title)
+            self.assertNotContains(page, reverse("move_list"))
+        user_page = self.client.get(reverse("user_detail", args=[self.admin.pk]), {"tab": "projects"})
+        self.assertNotContains(user_page, 'data-tab="projects"')
+        self.assertNotEqual(user_page.context["active_tab"], "projects")
+        region_page = self.client.get(reverse("bioregion_detail", args=[self.region.pk]), {"tab": "projects"})
+        self.assertNotContains(region_page, 'data-tab="projects"')
+        self.assertNotContains(region_page, 'id="map-filter-projects"')
+        self.assertEqual(region_page.context["map_projects_json"], [])
+        self.assertTrue(region_page.context["map_locations_json"])
+        self.assertNotEqual(region_page.context["active_tab"], "projects")
+        self.assertNotContains(self.client.get(reverse("bookmark_list")), self.move.title)
+        self.assertEqual(self.client.post(reverse("bookmark_toggle", args=["projects", "project", self.move.pk])).status_code, 404)
+        for obj in (self.move, self.step, self.capital_in, self.capital_out, self.bookmark, self.permission, *self.attachments):
+            self.assertTrue(type(obj).objects.filter(pk=obj.pk).exists())
+        self.assertTrue(self.step.completed_by.filter(pk=self.admin.pk).exists())
+        self.assertEqual(MoveStep.objects.get(pk=self.step.pk).reviewed_by_id, self.admin.pk)
+        self.assertTrue(self.move.bioregions.filter(pk=self.region.pk).exists())
+        self.set_active("moves", True)
+        self.assertContains(self.client.get(reverse("user_detail", args=[self.admin.pk])), self.move.title)
+        self.assertContains(self.client.get(reverse("bookmark_list")), self.move.title)
+        self.assertTrue(self.client.get(reverse("bioregion_detail", args=[self.region.pk])).context["map_projects_json"])
+        self.assertEqual(self.client.get(reverse("move_detail", args=[self.move.pk])).status_code, 200)
+
+    def test_story_connections_and_move_capitals_survive_unrelated_edits(self):
+        self.client.force_login(self.admin)
+        self.set_active("moves", False)
+        self.assertNotContains(self.client.get(reverse("story_detail", args=[self.story.pk])), self.move.title)
+        self.assertNotContains(self.client.get(reverse("story_edit", args=[self.story.pk])), 'value="project"')
+        self.assertEqual(self.client.get(reverse("story_attachment_options"), {"type": "project"}).json()["results"], [])
+        for obj in (self.move, self.capital_in, self.capital_out):
+            model = obj._meta.model_name
+            self.assertEqual(self.client.get(reverse("story_create"), {
+                "attach_to_type": f"projects.{model}", "attach_to_id": obj.pk,
+            }).status_code, 404)
+            self.assertEqual(self.client.get(reverse("story_list"), {
+                "attached_to": f"projects.{model}:{obj.pk}",
+            }).status_code, 404)
+            response = self.client.post(reverse("story_edit", args=[self.story.pk]), {
+                "title": "Rejected", "created_by": self.admin.pk, "time_precision": "none",
+                "attachment_targets": f"projects.{model}:{obj.pk}",
+            })
+            self.assertContains(response, "Capability is inactive")
+        self.assertEqual(self.client.post(reverse("story_edit", args=[self.story.pk]), {
+            "title": "Unrelated edit", "created_by": self.admin.pk, "time_precision": "none",
+            "attachment_targets": "",
+        }).status_code, 302)
+        for attachment in self.attachments:
+            attachment.refresh_from_db()
+            self.assertEqual(attachment.attachment_context, "preserved context")
+        self.set_active("moves", True)
+        self.assertContains(self.client.get(reverse("story_detail", args=[self.story.pk])), self.move.title)
+
+    def test_move_story_capital_bookmark_and_location_switches_are_independent(self):
+        self.client.force_login(self.admin)
+        for moves in (False, True):
+            for capitals in (False, True):
+                for stories in (False, True):
+                    with self.subTest(moves=moves, capitals=capitals, stories=stories):
+                        self.set_active("moves", moves)
+                        self.set_active("capitals", capitals)
+                        self.set_active("stories", stories)
+                        visible_ids = set(self.story.visible_attachments.values_list("pk", flat=True))
+                        self.assertEqual(self.attachments[0].pk in visible_ids, moves)
+                        self.assertEqual(self.attachments[1].pk in visible_ids, moves and capitals)
+                        self.assertEqual(self.attachments[2].pk in visible_ids, moves and capitals)
+                        self.assertEqual(
+                            self.client.get(reverse("story_detail", args=[self.story.pk])).status_code,
+                            200 if stories else 404,
+                        )
+        for moves in (False, True):
+            for locations in (False, True):
+                self.set_active("moves", moves)
+                self.set_active("locations", locations)
+                page = self.client.get(reverse("bioregion_detail", args=[self.region.pk]))
+                self.assertEqual(bool(page.context["map_projects_json"]), moves and locations)
+                self.assertEqual(bool(page.context["map_locations_json"]), locations)
+            for bookmarks in (False, True):
+                self.set_active("bookmarks", bookmarks)
+                page = self.client.get(reverse("bookmark_list"))
+                if bookmarks:
+                    self.assertEqual(self.move.title in page.content.decode(), moves)
+                else:
+                    self.assertEqual(page.status_code, 404)
+        self.assertTrue(Bookmark.objects.filter(pk=self.bookmark.pk).exists())
+        self.assertEqual(StoryAttachment.objects.filter(pk__in=[a.pk for a in self.attachments]).count(), 3)
+
+    def test_onboarding_completes_without_creating_or_modifying_a_move(self):
+        existing = Project.objects.create(title="Existing orientation", orientation_user=self.admin, created_by=self.admin)
+        step = MoveStep.objects.create(project=existing, title="Existing progress", order=1)
+        step.completed_by.add(self.admin)
+        self.admin.onboarding_status = self.admin.ONBOARDING_IN_PROGRESS
+        self.admin.onboarding_skipped_sections = ["character", "metacrisis"]
+        self.admin.onboarding_step = "activity"
+        self.admin.save()
+        self.client.force_login(self.admin)
+        self.set_active("moves", False)
+        self.set_active("stories", False)
+        page = self.client.get(reverse("onboarding"))
+        self.assertNotContains(page, 'value="explore"')
+        self.assertNotContains(page, "Choose your starting Move")
+        self.assertEqual(self.client.post(reverse("onboarding"), {"action_finish": "complete"}).status_code, 302)
+        self.admin.refresh_from_db()
+        self.assertEqual(self.admin.onboarding_status, self.admin.ONBOARDING_COMPLETED)
+        self.assertEqual(existing.steps.get().pk, step.pk)
+        self.assertTrue(step.completed_by.filter(pk=self.admin.pk).exists())
+        self.assertEqual(self.client.get(reverse("onboarding_complete")).status_code, 200)
+        user = get_user_model().objects.create_user(
+            username="move-orientation", onboarding_status=get_user_model().ONBOARDING_IN_PROGRESS,
+            onboarding_skipped_sections=["character", "metacrisis"],
+        )
+        self.client.force_login(user)
+        self.assertEqual(self.client.post(reverse("onboarding"), {"action_finish": "explore"}).status_code, 302)
+        user.refresh_from_db()
+        self.assertEqual(user.onboarding_status, user.ONBOARDING_COMPLETED)
+        self.assertFalse(Project.objects.filter(orientation_user=user).exists())
+        self.set_active("moves", True)
+        self.assertFalse(Project.objects.filter(orientation_user=user).exists())
+        page = self.client.get(reverse("onboarding_complete"))
+        self.assertContains(page, "You're ready to explore")
+        self.assertNotContains(page, "Open your Orientation Move")
+
+    def test_move_proposals_are_read_only_and_non_move_proposals_continue(self):
+        relationship = Relationship.objects.create(title="Collaboration", created_by=self.admin)
+        resolution = Resolution.objects.create(title="Agreement", created_by=self.admin)
+        proposal = RelationshipProposal.objects.create(
+            initiator=self.admin, from_project=self.move, to_person=self.recipient,
+            relationship_type=relationship, resolution=resolution,
+        )
+        other = RelationshipProposal.objects.create(
+            initiator=self.admin, from_person=self.admin, to_person=self.recipient,
+            relationship_type=relationship, resolution=resolution,
+        )
+        incoming = RelationshipProposal.objects.create(
+            initiator=self.recipient, from_person=self.recipient, to_project=self.move,
+            relationship_type=relationship, resolution=resolution,
+        )
+        self.client.force_login(self.recipient)
+        self.set_active("moves", False)
+        self.assertContains(self.client.get(reverse("core:home")), "Paused while Moves is inactive")
+        page = self.client.get(reverse("relationship_proposal_detail", args=[proposal.pk]))
+        self.assertContains(page, self.move.title)
+        self.assertContains(page, "Moves is inactive")
+        self.assertFalse(page.context["can_respond"])
+        for action in ("accepted", "declined", "countered"):
+            self.assertEqual(self.client.post(reverse("relationship_proposal_detail", args=[proposal.pk]), {
+                "response_action": action, "resolution": resolution.pk,
+            }).status_code, 403)
+        proposal.refresh_from_db()
+        self.assertEqual(proposal.status, RelationshipProposal.Status.PENDING)
+        self.assertFalse(RelationshipProposalResponse.objects.filter(proposal=proposal).exists())
+        self.assertFalse(RelationshipInstance.objects.filter(from_project=self.move).exists())
+        self.assertEqual(self.client.post(reverse("relationship_proposal_detail", args=[other.pk]), {
+            "response_action": "accepted",
+        }).status_code, 302)
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(reverse("core:home")), "Paused while Moves is inactive")
+        self.assertEqual(self.client.post(reverse("relationship_proposal_detail", args=[incoming.pk]), {
+            "response_action": "accepted",
+        }).status_code, 403)
+        incoming.refresh_from_db()
+        self.assertEqual(incoming.status, RelationshipProposal.Status.PENDING)
+        page = self.client.get(reverse("relationship_proposal_create"))
+        self.assertNotIn("from_project", page.context["form"].fields)
+        self.assertNotIn("to_project", page.context["form"].fields)
+        response = self.client.post(reverse("relationship_proposal_create"), {
+            "from_person": self.admin.pk, "to_person": self.recipient.pk,
+            "to_project": self.move.pk, "relationship_type": relationship.pk, "resolution": resolution.pk,
+        })
+        self.assertContains(response, "Moves is inactive")
+        self.assertEqual(RelationshipProposal.objects.count(), 3)
+        response = self.client.post(reverse("relationship_proposal_create"), {
+            "from_person": self.admin.pk, "to_person": self.recipient.pk,
+            "relationship_type": relationship.pk, "resolution": resolution.pk,
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(RelationshipProposal.objects.count(), 4)
+        self.set_active("moves", True)
+        self.client.force_login(self.recipient)
+        self.assertTrue(self.client.get(reverse("relationship_proposal_detail", args=[proposal.pk])).context["can_respond"])
+        self.assertEqual(self.client.post(reverse("relationship_proposal_detail", args=[proposal.pk]), {
+            "response_action": "accepted",
+        }).status_code, 302)
+        self.assertTrue(RelationshipInstance.objects.filter(from_project=self.move, to_person=self.recipient).exists())
 
 
 class BookmarksActivationTests(TestCase):

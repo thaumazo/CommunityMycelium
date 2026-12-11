@@ -17,7 +17,7 @@ CAPABILITY = Capability(
             current_state="Favourites are retained when either Capability is inactive.",
         ),
         CapabilityIntegration(
-            target="coordination",
+            target="moves",
             description="People can favourite Moves and see them first in the Move list.",
             current_state="Favourite controls and sorting are hidden when Bookmarks is inactive.",
         ),

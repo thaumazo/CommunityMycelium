@@ -15,6 +15,7 @@
               <p class="text-sm font-medium text-indigo-600">{{ proposal.relationship_type.title }}</p>
               <p class="text-sm text-gray-500">{{ proposal.get_from_label }} -> {{ proposal.get_to_label }}</p>
               <p class="text-xs text-gray-400">Initiated by {{ proposal.initiator.get_full_name }}</p>
+              {% if not moves_active %}{% if proposal.from_project_id or proposal.to_project_id %}<p class="text-xs text-yellow-700">Paused while Moves is inactive</p>{% endif %}{% endif %}
               <a href="{% url 'resolution_detail' proposal.resolution.id %}" class="text-xs text-indigo-600 hover:text-indigo-900">View Resolution</a>
             </div>
             <a href="{% url 'relationship_proposal_detail' proposal.id %}" class="text-sm text-gray-600 hover:text-gray-900">View</a>

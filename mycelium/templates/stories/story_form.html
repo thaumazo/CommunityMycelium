@@ -125,7 +125,7 @@
                   <select id="story-attachment-type" class="w-full">
                     <option value="">Select type...</option>
                     {% if bioregions_active %}<option value="bioregion">Bioregion</option>{% endif %}
-                    <option value="project">Project</option>
+                    {% if moves_active %}<option value="project">Project</option>{% endif %}
                     <option value="person">Person</option>
                     <option value="community">Community</option>
                     {% if challenges_active %}<option value="challenge">Challenge</option>{% endif %}

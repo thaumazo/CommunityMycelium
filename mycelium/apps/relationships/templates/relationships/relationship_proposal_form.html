@@ -56,10 +56,10 @@
                   <label for="{{ form.from_community.id_for_label }}" class="block text-sm font-medium text-gray-700">{{ form.from_community.label }}</label>
                   <div class="mt-1">{{ form.from_community }}</div>
                 </div>
-                <div>
+                {% if moves_active %}<div>
                   <label for="{{ form.from_project.id_for_label }}" class="block text-sm font-medium text-gray-700">{{ form.from_project.label }}</label>
                   <div class="mt-1">{{ form.from_project }}</div>
-                </div>
+                </div>{% endif %}
               </div>
             </div>
 
@@ -74,10 +74,10 @@
                   <label for="{{ form.to_community.id_for_label }}" class="block text-sm font-medium text-gray-700">{{ form.to_community.label }}</label>
                   <div class="mt-1">{{ form.to_community }}</div>
                 </div>
-                <div>
+                {% if moves_active %}<div>
                   <label for="{{ form.to_project.id_for_label }}" class="block text-sm font-medium text-gray-700">{{ form.to_project.label }}</label>
                   <div class="mt-1">{{ form.to_project }}</div>
-                </div>
+                </div>{% endif %}
               </div>
               {% if form.non_field_errors %}
                 <div class="mt-2 text-sm text-red-600">{{ form.non_field_errors|join:', ' }}</div>

@@ -1,4 +1,5 @@
 from django import forms
+from apps.core.activation import is_moves_active
 from apps.resolutions.models import Resolution
 from .models import Relationship, RelationshipProposal
 
@@ -87,9 +88,15 @@ class RelationshipProposalForm(forms.ModelForm):
             self.fields["to_community"].queryset = to_communities
         if to_projects is not None:
             self.fields["to_project"].queryset = to_projects
+        self.moves_active = is_moves_active()
+        if not self.moves_active:
+            self.fields.pop("from_project")
+            self.fields.pop("to_project")
 
     def clean(self):
         cleaned = super().clean()
+        if not self.moves_active and (self.data.get("from_project") or self.data.get("to_project")):
+            raise forms.ValidationError("Moves is inactive; Move parties cannot be selected.")
         from_targets = [
             cleaned.get("from_person"),
             cleaned.get("from_community"),
