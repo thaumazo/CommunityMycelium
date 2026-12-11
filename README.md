@@ -17,7 +17,10 @@ Community Mycelium is an open-source Django platform for place-based communities
 
 - Python 3.10 or newer and Django 5.2 or newer (the local setup uses the `django` Conda environment in WSL)
 - A configured database (the current local setup uses MySQL)
-- Node.js and npm (for frontend assets)
+- Node.js 20.19+ or a newer LTS release and npm (for frontend assets)
+
+The frontend overrides the typography plugin's pinned selector parser with a
+patched 6.x release until the plugin updates its dependency.
 
 ## Local Development Setup
 
